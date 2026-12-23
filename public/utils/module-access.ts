@@ -243,6 +243,13 @@ export const READ_LEVEL_WRITES = Object.freeze([
     methods: Object.freeze(['POST']),
     axes: Object.freeze(['session', 'token']),
   }),
+  Object.freeze({
+    id: 'budget-notice-dismiss',
+    pattern: '^\\/budget\\/limits\\/notices\\/dismiss\\/?$',
+    flags: 'i',
+    methods: Object.freeze(['POST']),
+    axes: Object.freeze(['session', 'token']),
+  }),
 ]);
 
 // Die Oberflaeche ist eine Sitzung: sie liest nur die Eintraege dieser Achse.

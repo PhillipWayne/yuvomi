@@ -356,6 +356,14 @@
                   <h2 class="budget-chart-section__title">
                     Nach Kategorie
                   </h2>
+                  <div aria-label="Aufschlüsseln nach" class="budget-stats__by segmented" role="group">
+                    <button aria-pressed="true" class="is-active segmented__item" data-stats-by="category" type="button">
+                      Kategorie
+                    </button>
+                    <button aria-pressed="false" class="segmented__item" data-stats-by="merchant" type="button">
+                      Händler
+                    </button>
+                  </div>
                   <p class="budget-stats__compare-note">
                     Veränderung gegenüber Februar 2026
                   </p>
@@ -371,9 +379,9 @@
                       </h3>
                       <div class="budget-chart-block__rows">
                         <div class="budget-bar-row budget-bar-row--compare">
-                          <div class="budget-bar-row__label" title="Körperpflege / Gesundheit">
+                          <button class="budget-bar-row__label budget-bar-row__label--link" data-stats-category="personal_health" title="Körperpflege / Gesundheit" type="button">
                             Körperpflege / Gesundheit
-                          </div>
+                          </button>
                           <div class="budget-bar-row__track" style="--bar-visible: 1; --bar-fill: var(--chart-series-4);">
                             <div class="budget-bar-row__fill budget-bar-row__fill--expenses" data-bar-key="expenses:personal_health" style="--bar-scale: 0.7500;">
                             </div>
@@ -382,6 +390,9 @@
                             75,00 €
                             <span class="budget-bar-row__share">
                               22 %
+                            </span>
+                            <span class="budget-bar-row__count">
+                              Buchungen: 1
                             </span>
                           </div>
                           <div class="budget-bar-row__delta">
@@ -393,9 +404,9 @@
                           </div>
                         </div>
                         <div class="budget-bar-row budget-bar-row--compare">
-                          <div class="budget-bar-row__label" title="Einkäufe und Kleidung">
+                          <button class="budget-bar-row__label budget-bar-row__label--link" data-stats-category="shopping_clothing" title="Einkäufe und Kleidung" type="button">
                             Einkäufe und Kleidung
-                          </div>
+                          </button>
                           <div class="budget-bar-row__track" style="--bar-visible: 1; --bar-fill: var(--chart-series-6);">
                             <div class="budget-bar-row__fill budget-bar-row__fill--expenses" data-bar-key="expenses:shopping_clothing" data-texture="hatch" style="--bar-scale: 0.6500;">
                             </div>
@@ -404,6 +415,9 @@
                             65,00 €
                             <span class="budget-bar-row__share">
                               19 %
+                            </span>
+                            <span class="budget-bar-row__count">
+                              Buchungen: 1
                             </span>
                           </div>
                           <div class="budget-bar-row__delta">
@@ -415,9 +429,9 @@
                           </div>
                         </div>
                         <div class="budget-bar-row budget-bar-row--compare">
-                          <div class="budget-bar-row__label" title="Transport">
+                          <button class="budget-bar-row__label budget-bar-row__label--link" data-stats-category="transport" title="Transport" type="button">
                             Transport
-                          </div>
+                          </button>
                           <div class="budget-bar-row__track" style="--bar-visible: 1; --bar-fill: var(--chart-series-3);">
                             <div class="budget-bar-row__fill budget-bar-row__fill--expenses" data-bar-key="expenses:transport" style="--bar-scale: 0.5500;">
                             </div>
@@ -426,6 +440,9 @@
                             55,00 €
                             <span class="budget-bar-row__share">
                               16 %
+                            </span>
+                            <span class="budget-bar-row__count">
+                              Buchungen: 1
                             </span>
                           </div>
                           <div class="budget-bar-row__delta">
@@ -437,9 +454,9 @@
                           </div>
                         </div>
                         <div class="budget-bar-row budget-bar-row--compare">
-                          <div class="budget-bar-row__label" title="Bildung">
+                          <button class="budget-bar-row__label budget-bar-row__label--link" data-stats-category="education" title="Bildung" type="button">
                             Bildung
-                          </div>
+                          </button>
                           <div class="budget-bar-row__track" style="--bar-visible: 1; --bar-fill: var(--chart-series-7);">
                             <div class="budget-bar-row__fill budget-bar-row__fill--expenses" data-bar-key="expenses:education" data-texture="hatch" style="--bar-scale: 0.4500;">
                             </div>
@@ -448,6 +465,9 @@
                             45,00 €
                             <span class="budget-bar-row__share">
                               13 %
+                            </span>
+                            <span class="budget-bar-row__count">
+                              Buchungen: 1
                             </span>
                           </div>
                           <div class="budget-bar-row__delta">
@@ -459,9 +479,9 @@
                           </div>
                         </div>
                         <div class="budget-bar-row budget-bar-row--compare">
-                          <div class="budget-bar-row__label" title="Freizeit und Unterhaltung">
+                          <button class="budget-bar-row__label budget-bar-row__label--link" data-stats-category="leisure" title="Freizeit und Unterhaltung" type="button">
                             Freizeit und Unterhaltung
-                          </div>
+                          </button>
                           <div class="budget-bar-row__track" style="--bar-visible: 1; --bar-fill: var(--chart-series-5);">
                             <div class="budget-bar-row__fill budget-bar-row__fill--expenses" data-bar-key="expenses:leisure" style="--bar-scale: 0.3500;">
                             </div>
@@ -470,6 +490,9 @@
                             35,00 €
                             <span class="budget-bar-row__share">
                               10 %
+                            </span>
+                            <span class="budget-bar-row__count">
+                              Buchungen: 1
                             </span>
                           </div>
                           <div class="budget-bar-row__delta">
@@ -481,9 +504,9 @@
                           </div>
                         </div>
                         <div class="budget-bar-row budget-bar-row--compare">
-                          <div class="budget-bar-row__label" title="Sonstiges">
+                          <button class="budget-bar-row__label budget-bar-row__label--link" data-stats-category="Sonstiges" title="Sonstiges" type="button">
                             Sonstiges
-                          </div>
+                          </button>
                           <div class="budget-bar-row__track" style="--bar-visible: 1; --bar-fill: var(--chart-series-1);">
                             <div class="budget-bar-row__fill budget-bar-row__fill--expenses" data-bar-key="expenses:Sonstiges" style="--bar-scale: 0.3000;">
                             </div>
@@ -503,9 +526,9 @@
                           </div>
                         </div>
                         <div class="budget-bar-row budget-bar-row--compare">
-                          <div class="budget-bar-row__label" title="Wohnen / Zuhause">
+                          <button class="budget-bar-row__label budget-bar-row__label--link" data-stats-category="housing" title="Wohnen / Zuhause" type="button">
                             Wohnen / Zuhause
-                          </div>
+                          </button>
                           <div class="budget-bar-row__track" style="--bar-visible: 1; --bar-fill: var(--chart-series-2);">
                             <div class="budget-bar-row__fill budget-bar-row__fill--expenses" data-bar-key="expenses:housing" style="--bar-scale: 0.2500;">
                             </div>
@@ -514,6 +537,9 @@
                             25,00 €
                             <span class="budget-bar-row__share">
                               7 %
+                            </span>
+                            <span class="budget-bar-row__count">
+                              Buchungen: 1
                             </span>
                           </div>
                           <div class="budget-bar-row__delta">
@@ -525,9 +551,9 @@
                           </div>
                         </div>
                         <div class="budget-bar-row budget-bar-row--compare">
-                          <div class="budget-bar-row__label" title="Ernährung">
+                          <button class="budget-bar-row__label budget-bar-row__label--link" data-stats-category="food" title="Ernährung" type="button">
                             Ernährung
-                          </div>
+                          </button>
                           <div class="budget-bar-row__track" style="--bar-visible: 1; --bar-fill: var(--color-text-tertiary);">
                             <div class="budget-bar-row__fill budget-bar-row__fill--expenses" data-bar-key="expenses:food" style="--bar-scale: 0.1500;">
                             </div>
@@ -538,6 +564,9 @@
                             15,00 €
                             <span class="budget-bar-row__share">
                               4 %
+                            </span>
+                            <span class="budget-bar-row__count">
+                              Buchungen: 1
                             </span>
                           </div>
                           <div class="budget-bar-row__delta">
@@ -557,9 +586,9 @@
                           </div>
                         </div>
                         <div class="budget-bar-row budget-bar-row--compare">
-                          <div class="budget-bar-row__label" title="Finanzdienstleistungen und Sonstiges">
+                          <button class="budget-bar-row__label budget-bar-row__label--link" data-stats-category="financial_other" title="Finanzdienstleistungen und Sonstiges" type="button">
                             Finanzdienstleistungen und Sonstiges
-                          </div>
+                          </button>
                           <div class="budget-bar-row__track" style="--bar-visible: 0;">
                             <div class="budget-bar-row__fill budget-bar-row__fill--expenses" data-bar-key="expenses:financial_other" style="--bar-scale: 0.0000;">
                             </div>
@@ -588,9 +617,9 @@
                       </h3>
                       <div class="budget-chart-block__rows">
                         <div class="budget-bar-row budget-bar-row--compare">
-                          <div class="budget-bar-row__label" title="Sonstiges">
+                          <button class="budget-bar-row__label budget-bar-row__label--link" data-stats-category="Sonstiges" title="Sonstiges" type="button">
                             Sonstiges
-                          </div>
+                          </button>
                           <div class="budget-bar-row__track" style="--bar-visible: 1;">
                             <div class="budget-bar-row__fill budget-bar-row__fill--income" data-bar-key="income:Sonstiges" style="--bar-scale: 1.0000;">
                             </div>
@@ -607,9 +636,9 @@
                           </div>
                         </div>
                         <div class="budget-bar-row budget-bar-row--compare">
-                          <div class="budget-bar-row__label" title="Erwerbseinkommen">
+                          <button class="budget-bar-row__label budget-bar-row__label--link" data-stats-category="Erwerbseinkommen" title="Erwerbseinkommen" type="button">
                             Erwerbseinkommen
-                          </div>
+                          </button>
                           <div class="budget-bar-row__track" style="--bar-visible: 0;">
                             <div class="budget-bar-row__fill budget-bar-row__fill--income" data-bar-key="income:Erwerbseinkommen" style="--bar-scale: 0.0000;">
                             </div>

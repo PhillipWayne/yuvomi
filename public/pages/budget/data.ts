@@ -8,6 +8,7 @@ import { t } from '/i18n.js';
 import { state, applyLatestMonth, budgetMod, budgetHooks } from './state.ts';
 import { addMonths } from './format.ts';
 import { showBudgetError } from './refusals.ts';
+import { readOnly } from './read-only.ts';
 import type { BudgetAccount, BudgetEntry, BudgetLoans, BudgetSummary } from './types.ts';
 import { showToast } from '/utils/toast-show.ts';
 
@@ -170,6 +171,47 @@ export async function loadAccounts() {
     };
   } catch (err) {
     console.error('[Budget] loadAccounts Fehler:', err);
+  }
+}
+
+/**
+ * Ob die Bank-Anbindung da ist und Konten privat sein duerfen (B14, FA-001,
+ * FA-006). Ein Fehler laesst sie aus: ohne Antwort bietet die Seite keine
+ * Bank-Aktion an, alles andere bleibt, wie es ist.
+ */
+export async function loadBankStatus() {
+  try {
+    const res = await api.get('/budget/bank/status');
+    const data = res.data ?? null;
+    state.bankStatus = data && typeof data === 'object'
+      ? {
+        available: data.available === true,
+        budget_mode: data.budget_mode,
+        can_connect: data.can_connect !== false,
+        private_allowed: data.private_allowed === true,
+      }
+      : null;
+  } catch {
+    state.bankStatus = null;
+  }
+}
+
+/**
+ * Die eigenen Verbindungen (B14, FA-022). Nur mit Zugang des Haushalts und
+ * Schreibrecht: der Weg verlangt es. Ein Fehler zeigt die Seite als Satz.
+ */
+export async function loadBankConnections() {
+  state.bankConnectionsFailed = false;
+  if (state.bankStatus?.available !== true || readOnly()) {
+    state.bankConnections = null;
+    return;
+  }
+  try {
+    const res = await api.get('/budget/bank/connections');
+    state.bankConnections = Array.isArray(res.data) ? res.data : [];
+  } catch {
+    state.bankConnections = null;
+    state.bankConnectionsFailed = true;
   }
 }
 

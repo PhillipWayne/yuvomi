@@ -299,6 +299,9 @@ const PLURAL_EXCEPTIONS = {
   // --- numerusneutrale Abkuerzung ----------------------------------------
   'settings.calendarDurationMinutes': 'ABBREV',
 
+  // Die Zahl steht hinter einem Doppelpunkt, der Satz traegt keinen Numerus ("Buchungen: 3").
+  'budget.bank.statsCount': 'PARENTHETICAL',
+
   // --- handgebaute Paare, alte Schreibweise -------------------------------
   'search.resultCountOne': 'PAIR_LEGACY',
   'search.resultCountMany': 'PAIR_LEGACY',

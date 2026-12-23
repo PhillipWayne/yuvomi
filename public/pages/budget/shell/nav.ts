@@ -169,6 +169,8 @@ export function resetSessionFilters(target: BudgetPageState): void {
   target.accountFilterFrom = null;
   target.categoryFilter = null;
   target.subcategoryFilter = null;
+  target.merchantFilter = null;
+  target.originFilter = null;
   target.responsibleFilterId = null;
   target.responsibleFilterCachedName = '';
   target.loanFilterId = null;

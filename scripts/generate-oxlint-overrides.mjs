@@ -377,7 +377,7 @@ const BOOKED_SELECTORS = [
   { selector: "TemplateLiteral:has(TemplateElement[value.raw=/\\bFROM\\s+budget_entries\\b/i]):has(TemplateElement[value.raw=/\\bSUM\\s*\\(/i]):not(:has(CallExpression:matches([callee.name='bookedOnly'], [callee.property.name='bookedOnly']))):not(:has(TemplateElement[value.raw=/is_pending\\s*=\\s*[01]/]))", message: BOOKED },
   { selector: 'Literal[value=/\\bFROM\\s+budget_entries\\b/i][value=/\\bSUM\\s*\\(/i]:not([value=/is_pending\\s*=\\s*[01]/])', message: BOOKED },
 ];
-const BOOKED_FILES = ['server/routes/budget/entries.js', 'server/routes/budget/stats.js', 'server/routes/budget/plans.js', 'server/routes/budget/helpers.js', 'server/services/budget-slices.ts'];
+const BOOKED_FILES = ['server/routes/budget/entries.js', 'server/routes/budget/stats.js', 'server/routes/budget/plans.js', 'server/routes/budget/helpers.js', 'server/services/budget-slices.ts', 'server/services/budget-plan-progress.ts', 'server/services/budget-limits.ts'];
 // PENDING-LITERAL (same suite): the budget routes filter pending bookings through bookedOnly(),
 // one source; a literal `AND is_pending = 0` there is a second one (a SET is a write, silent).
 const PENDING = 'PENDING-LITERAL: the budget routes leave out pending bookings through bookedOnly() from server/routes/budget/helpers.js, not a literal is_pending = 0.';
