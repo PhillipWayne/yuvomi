@@ -29,7 +29,7 @@ const { default: budgetRouter,
   computeStats, statsHandler,
 } = await import('../server/routes/budget.js');
 
-const [entries, categories, loans, accounts, plans, stats, transfers] = await Promise.all([
+const [entries, categories, loans, accounts, plans, stats, transfers, bank] = await Promise.all([
   import('../server/routes/budget/entries.js'),
   import('../server/routes/budget/categories.js'),
   import('../server/routes/budget/loans.js'),
@@ -37,6 +37,7 @@ const [entries, categories, loans, accounts, plans, stats, transfers] = await Pr
   import('../server/routes/budget/plans.js'),
   import('../server/routes/budget/stats.js'),
   import('../server/routes/budget/transfers.js'),
+  import('../server/routes/budget/bank.js'),
 ]);
 const entriesRouter = entries.default;
 const categoriesRouter = categories.default;
@@ -45,6 +46,7 @@ const accountsRouter = accounts.default;
 const plansRouter = plans.default;
 const statsRouter = stats.default;
 const transfersRouter = transfers.default;
+const bankRouter = bank.default;
 
 /** Sammelt rekursiv alle {METHOD path}-Paare eines Express-Routers (inkl. gemounteter Sub-Router). */
 function collectRoutes(router) {
@@ -112,19 +114,24 @@ const EXPECTED = [
   'GET /plans',
   'PUT /plans/:category',
   'DELETE /plans/:category',
+  // bank
+  'GET /bank/access',
+  'PUT /bank/access',
+  'DELETE /bank/access',
+  'GET /bank/status',
   // stats
   'GET /stats',
 ];
 
-test('Orchestrator ergibt exakt die erwartete Routentabelle (39 Routen)', () => {
+test('Orchestrator ergibt exakt die erwartete Routentabelle (43 Routen)', () => {
   const actual = collectRoutes(budgetRouter).sort();
   assert.deepEqual(actual, [...EXPECTED].sort());
-  assert.equal(actual.length, 39);
+  assert.equal(actual.length, 43);
 });
 
 test('die Cluster-Router zusammen ergeben genau die Orchestrator-Routen (keine verlorene/doppelte Route)', () => {
   const perModule = [
-    entriesRouter, categoriesRouter, loansRouter, accountsRouter, plansRouter, statsRouter, transfersRouter,
+    entriesRouter, categoriesRouter, loansRouter, accountsRouter, plansRouter, statsRouter, transfersRouter, bankRouter,
   ].flatMap(collectRoutes);
   // keine Route kommt in mehr als einem Cluster-Router vor
   const seen = new Set();
