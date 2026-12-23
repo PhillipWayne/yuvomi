@@ -1,8 +1,11 @@
 /**
  * Modul: Budget-Tracker - Bank-Integration, Zugang und Status (B12)
- * Zweck: HTTP-Schicht des Haushaltszugangs (FA-001, FA-024): Rechte prüfen,
- *        Eingaben prüfen, B4 aufrufen, Fehler mit `reason` bank_* beantworten.
- *        Antworten tragen nur Metadaten, nie Application-ID oder Schlüssel.
+ * Zweck: HTTP-Schicht des Haushaltszugangs (FA-001, FA-024), des
+ *        Freigabe-Ablaufs (B5: FA-002, FA-003, FA-005, FA-006, FA-023, NFA-013)
+ *        und des Abrufs (B8): Rechte prüfen, Eingaben prüfen, Dienste aufrufen,
+ *        Fehler mit `reason` bank_* beantworten. Antworten tragen nur
+ *        Metadaten, nie Application-ID, Schlüssel, Session- oder Kontokennungen.
+ *        Bankdaten (Anmeldename, PIN, TAN) nimmt keine Route an (NFA-010).
  */
 
 // @ts-expect-error express 5 ships no type declarations (TS7016)
@@ -10,17 +13,26 @@ import express from 'express';
 import { validateRequest } from '../../api/validate-request.ts';
 import * as db from '../../db.js';
 import { requireAdmin } from '../../middleware/require-admin.js';
+import { refuseWhileRestoring } from '../../middleware/restore-gate.js';
 import { createLogger } from '../../logger.js';
 import {
   BankAccessRejectedError, BankAccessServiceError, countPrivateAccounts, getAccessMeta, hasAccess, removeAccess, saveAccess,
 } from '../../services/bank/access.ts';
 import { BankSyncStartError, getSyncJob, startSync } from '../../services/bank/sync-jobs.ts';
+import {
+  BankFlowError, cancelFlow, completeFlow, createFlow, getFlow, handleCallback, listInstitutions,
+} from '../../services/bank/link-flow.ts';
+import { MODULE_ACCESS_ALLOW, moduleAccessVerdict } from '../../authorize/index.ts';
+import { sendModuleGateRefusal } from '../../middleware/gate-now.js';
+import { tokenAllows } from '../../scopes.js';
 import { getBudgetMode } from './helpers.js';
 
 const router = express.Router();
 const log = createLogger('bank');
 
 const CALLBACK_PATH = '/api/v1/budget/bank/callback';
+/** Die Budget-Seite, auf die der Rücksprung weiterleitet (Tab "Konten"). */
+const FLOW_PAGE = '/budget?tab=accounts';
 
 /**
  * Nur eine angemeldete Browsersitzung, kein API-Token (NFA-013).
@@ -29,7 +41,7 @@ const CALLBACK_PATH = '/api/v1/budget/bank/callback';
 function requireSession(req, res, next) {
   if (req.authMethod !== 'session' || !req.session) {
     return res.status(403).json({
-      error: 'Only a signed-in browser session can change the bank access.', code: 403, reason: 'bank_session_required',
+      error: 'Only a signed-in browser session can change the bank access or connect a bank account.', code: 403, reason: 'bank_session_required',
     });
   }
   return next();
@@ -124,6 +136,99 @@ router.get('/bank/sync/:jobId', validateRequest(), (/** @type {any} */ req, /** 
   const job = getSyncJob(String(req.params.jobId), req.authUserId || req.session.userId);
   if (!job) return res.status(404).json({ error: 'Fetch job not found.', code: 404, reason: 'bank_sync_not_found' });
   return res.json({ data: job });
+});
+
+/** @param {any} req @returns {number} */
+const viewer = (req) => req.authUserId || req.session.userId;
+
+/**
+ * Antwort auf eine Absage des Freigabe-Ablaufs.
+ * @param {any} res @param {unknown} err @param {(err: unknown) => void} next
+ */
+function flowRefusal(res, err, next) {
+  if (!(err instanceof BankFlowError)) return next(err);
+  return res.status(err.status).json({
+    error: 'The bank connection step was refused.', code: err.status, reason: err.reason, ...(err.params ? { params: err.params } : {}),
+  });
+}
+
+/**
+ * Schreibrecht am Budget auch für lesende Aufrufe dieses Ablaufs (Institutsliste).
+ * @param {any} req @param {any} res @param {() => void} next
+ */
+function requireBudgetWrite(req, res, next) {
+  if (req.authMethod === 'api_token' && !tokenAllows(req.authScopes ?? null, 'budget', 'write')) {
+    return res.status(403).json({ error: 'Token scope does not permit this operation.', code: 403, reason: 'bank_write_required' });
+  }
+  const verdict = moduleAccessVerdict(req.sessionModuleAccess, 'budget', 'write');
+  if (verdict !== MODULE_ACCESS_ALLOW && sendModuleGateRefusal(res, verdict)) return undefined;
+  return next();
+}
+
+router.get('/bank/institutions', requireBudgetWrite, refuseWhileRestoring, validateRequest(), async (/** @type {any} */ req, /** @type {any} */ res, /** @type {any} */ next) => {
+  try {
+    const list = await listInstitutions(db.get(), typeof req.query.q === 'string' ? req.query.q : '');
+    res.json({ data: list.map((i) => ({ name: i.name, country: i.country, sandbox: i.sandbox })) });
+  } catch (err) {
+    flowRefusal(res, err, next);
+  }
+});
+
+router.post('/bank/flows', requireSession, validateRequest(), async (/** @type {any} */ req, /** @type {any} */ res, /** @type {any} */ next) => {
+  try {
+    const body = req.body ?? {};
+    const { flowId, redirectTo } = await createFlow(db.get(), {
+      userId: viewer(req), sessionId: String(req.sessionID || ''), kind: body.kind, institution: body.institution,
+      connectionId: body.connection_id, redirectUrl: redirectUri(req),
+    });
+    res.status(201).json({ data: { flow_id: flowId, redirect_to: redirectTo } });
+  } catch (err) {
+    flowRefusal(res, err, next);
+  }
+});
+
+/**
+ * Rücksprung von der Bank: immer eine Weiterleitung auf die Budget-Seite, mit
+ * dem Vorgang oder mit dem Grund der Absage (fremder, abgelaufener oder schon
+ * verwendeter Vorgang, Abbruch bei der Bank).
+ */
+router.get('/bank/callback', refuseWhileRestoring, validateRequest(), async (/** @type {any} */ req, /** @type {any} */ res, /** @type {any} */ next) => {
+  /** @param {string} query */
+  const back = (query) => res.redirect(303, `${FLOW_PAGE}&${query}`);
+  if (req.authMethod !== 'session' || !req.session) return back('bank_flow_error=bank_session_required');
+  try {
+    const { flowId } = await handleCallback(db.get(), {
+      state: req.query.state, code: req.query.code, error: req.query.error, userId: viewer(req), sessionId: req.sessionID,
+    });
+    return back(`bank_flow=${encodeURIComponent(flowId)}`);
+  } catch (err) {
+    if (err instanceof BankFlowError) return back(`bank_flow_error=${encodeURIComponent(err.reason)}`);
+    return next(err);
+  }
+});
+
+router.get('/bank/flows/:id', validateRequest(), (/** @type {any} */ req, /** @type {any} */ res, /** @type {any} */ next) => {
+  try {
+    res.json({ data: getFlow(db.get(), String(req.params.id), viewer(req)) });
+  } catch (err) {
+    flowRefusal(res, err, next);
+  }
+});
+
+router.delete('/bank/flows/:id', validateRequest(), async (/** @type {any} */ req, /** @type {any} */ res, /** @type {any} */ next) => {
+  try {
+    res.json({ data: await cancelFlow(db.get(), String(req.params.id), viewer(req)) });
+  } catch (err) {
+    flowRefusal(res, err, next);
+  }
+});
+
+router.post('/bank/flows/:id/complete', validateRequest(), async (/** @type {any} */ req, /** @type {any} */ res, /** @type {any} */ next) => {
+  try {
+    res.json({ data: await completeFlow(db.get(), String(req.params.id), viewer(req), req.body ?? {}) });
+  } catch (err) {
+    flowRefusal(res, err, next);
+  }
 });
 
 export default router;

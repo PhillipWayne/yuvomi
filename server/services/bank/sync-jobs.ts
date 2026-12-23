@@ -86,6 +86,8 @@ export class BankSyncStartError extends Error {
 type StartOptions = {
   /** Only this linked account (budget_bank_accounts.id), else all accounts of the person. */
   accountId?: number;
+  /** Only these linked accounts of the person (first import after connecting, B5). */
+  accountIds?: readonly number[];
   /** Linked accounts whose first fetch sets the starting balance (FA-004). */
   alignStartingBalanceFor?: readonly number[];
   provider?: BankProvider;
@@ -250,7 +252,8 @@ export function startSync(db: Db, userId: number, opts: StartOptions = {}): { jo
   for (const job of jobs.values()) {
     if (job.userId === userId && job.finishedAt === null) return { jobId: job.id, reused: true };
   }
-  const rows = listAccounts(db, userId, opts.accountId);
+  const wanted = opts.accountIds ? new Set(opts.accountIds) : null;
+  const rows = listAccounts(db, userId, opts.accountId).filter((row) => wanted === null || wanted.has(row.id));
   if (rows.length === 0) {
     const any = db.prepare('SELECT 1 FROM budget_bank_accounts LIMIT 1').get();
     throw new BankSyncStartError(any ? 403 : 404, any ? 'bank_not_owner' : 'bank_no_accounts');

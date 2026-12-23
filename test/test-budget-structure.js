@@ -121,14 +121,20 @@ const EXPECTED = [
   'GET /bank/status',
   'POST /bank/sync',
   'GET /bank/sync/:jobId',
+  'GET /bank/institutions',
+  'POST /bank/flows',
+  'GET /bank/callback',
+  'GET /bank/flows/:id',
+  'DELETE /bank/flows/:id',
+  'POST /bank/flows/:id/complete',
   // stats
   'GET /stats',
 ];
 
-test('Orchestrator ergibt exakt die erwartete Routentabelle (45 Routen)', () => {
+test('Orchestrator ergibt exakt die erwartete Routentabelle (51 Routen)', () => {
   const actual = collectRoutes(budgetRouter).sort();
   assert.deepEqual(actual, [...EXPECTED].sort());
-  assert.equal(actual.length, 45);
+  assert.equal(actual.length, 51);
 });
 
 test('die Cluster-Router zusammen ergeben genau die Orchestrator-Routen (keine verlorene/doppelte Route)', () => {

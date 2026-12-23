@@ -18,6 +18,166 @@ const ACCESS_PROPERTIES = {
 const SESSION_NOTE = 'Only with a signed-in browser session, not with an API token: `403` with reason `bank_session_required`.';
 const BASE = { tag: 'Budget', admin: true };
 
+const SERVICE_REASONS = 'The service failed: `502` `bank_service_unreachable`, `bank_access_invalid`, `bank_institution_unavailable` '
+  + 'or `bank_service_error`; rate limited: `429` `bank_service_rate_limited` with `params.retryAfter` when the service sends one.';
+const FLOW_ID = { name: 'id', in: 'path', required: true, description: 'Flow id (64 hex characters, also the `state` of the authorization).', schema: { type: 'string', pattern: '^[0-9a-f]{64}$' } };
+const FLOW_STATE_REASONS = 'Unknown flow or one of another person: `404` `bank_flow_not_found`; older than 15 minutes: `410` `bank_flow_expired`; '
+  + 'the bank has not returned yet: `409` `bank_flow_pending`.';
+const ok = (/** @type {string} */ description) => ({ description, content: { 'application/json': { schema: { type: 'object', properties: { data: { type: 'object' } } } } } });
+const UNAUTHORIZED = { $ref: '#/components/responses/Unauthorized' };
+const SERVER_ERROR = { $ref: '#/components/responses/InternalServerError' };
+
+const COMPLETE_BODY = {
+  type: 'object',
+  properties: {
+    accounts: {
+      type: 'array',
+      maxItems: 50,
+      description: 'Connecting only: the chosen accounts. Renewing takes no body.',
+      items: {
+        type: 'object',
+        properties: {
+          ref: { type: 'string', maxLength: 10, description: '`ref` of an account of `GET /bank/flows/{id}`.' },
+          target: {
+            type: 'object',
+            description: 'Either `{ new_name }` (a new current account) or `{ budget_account_id }` (an own, not archived budget account without a link).',
+            properties: {
+              new_name: { type: 'string', maxLength: 200 },
+              budget_account_id: { type: 'integer' },
+            },
+          },
+          visibility: { type: 'string', enum: ['shared', 'private'], description: '`private` only with separate budgets (FA-006).' },
+        },
+      },
+    },
+  },
+};
+
+/** The consent flow (B5): banks, start, return, choice, cancel, finish. */
+function bankFlowPaths() {
+  return {
+    '/api/v1/budget/bank/institutions': {
+      get: op({
+        tag: 'Budget',
+        summary: 'Offered banks of the bank data service (write access to the budget)',
+        description: `\`data: [{ name, country, sandbox }]\`, only the banks Yuvomi offers, sorted by name, searched with \`q\` (every word, case and accents ignored). No logos of foreign servers. Needs write access to the budget: \`403\` \`module_read_only\`, \`module_access_denied\` or, for an API token without \`budget:write\`, \`bank_write_required\`. No household access: \`409\` \`bank_not_available\`. ${SERVICE_REASONS}`,
+        params: [{ name: 'q', in: 'query', required: false, description: 'Search words.', schema: { type: 'string', maxLength: 100 } }],
+        responses: {
+          200: ok('Offered banks in `data`'),
+          401: UNAUTHORIZED,
+          403: apiError('No write access to the budget (`module_read_only`, `module_access_denied`, `bank_write_required`).'),
+          409: apiError('No household access stored (`bank_not_available`).'),
+          429: apiError('`bank_service_rate_limited`.'),
+          500: SERVER_ERROR,
+          502: apiError('`bank_service_unreachable`, `bank_access_invalid`, `bank_institution_unavailable` or `bank_service_error`.'),
+        },
+      }),
+    },
+    '/api/v1/budget/bank/flows': {
+      post: op({
+        tag: 'Budget',
+        summary: 'Start connecting a bank account or renewing a consent',
+        stateChanging: true,
+        description: `Writes a flow bound to the person and the browser session, valid for 15 minutes, and returns the address of the bank: \`201\` \`data: { flow_id, redirect_to }\`. The browser goes there; the person signs in at the bank only, Yuvomi takes no bank credentials. \`kind: 'connect'\` (default) needs \`institution\` from \`GET /bank/institutions\`; \`kind: 'renew'\` needs \`connection_id\` of an own connection, the bank comes from it. ${SESSION_NOTE} Refusals: \`400\` \`bank_flow_kind_invalid\`, \`bank_institution_invalid\` or \`bank_connection_invalid\`; \`403\` \`bank_not_owner\`; \`404\` \`bank_connection_not_found\`; \`409\` \`bank_not_available\`. ${SERVICE_REASONS}`,
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  kind: { type: 'string', enum: ['connect', 'renew'] },
+                  institution: { type: 'string', maxLength: 200, description: 'Name of the bank (connect).' },
+                  connection_id: { type: 'integer', description: 'Own connection (renew).' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          201: ok('`data: { flow_id, redirect_to }`'),
+          400: apiError('`bank_flow_kind_invalid`, `bank_institution_invalid`, `bank_connection_invalid`, or a body outside the schema.'),
+          401: UNAUTHORIZED,
+          403: apiError('No browser session (`bank_session_required`) or not the owner of the connection (`bank_not_owner`).'),
+          404: apiError('`bank_connection_not_found`.'),
+          409: apiError('`bank_not_available`.'),
+          429: apiError('`bank_service_rate_limited`.'),
+          500: SERVER_ERROR,
+          502: apiError('`bank_service_unreachable`, `bank_access_invalid`, `bank_institution_unavailable` or `bank_service_error`.'),
+        },
+      }),
+    },
+    '/api/v1/budget/bank/callback': {
+      get: op({
+        tag: 'Budget',
+        summary: 'Return of the browser from the bank (redirect target registered with the service)',
+        description: 'Always answers `303`: to `/budget?tab=accounts&bank_flow=<id>` when the flow was accepted and the consent is stored with the flow, else to `/budget?tab=accounts&bank_flow_error=<reason>`. Only a flow the same person started in the same browser session, younger than 15 minutes and not used before is accepted; nothing is created on a refusal. Reasons in the address: `bank_session_required`, `bank_flow_invalid` (unknown or foreign `state`), `bank_flow_used`, `bank_flow_expired`, `bank_authorization_cancelled` (cancelled or refused at the bank), `bank_callback_invalid`, `bank_not_available` and the service reasons `bank_service_unreachable`, `bank_access_invalid`, `bank_institution_unavailable`, `bank_service_rate_limited`, `bank_service_error`.',
+        params: [
+          { name: 'state', in: 'query', required: false, schema: { type: 'string' } },
+          { name: 'code', in: 'query', required: false, schema: { type: 'string' } },
+          { name: 'error', in: 'query', required: false, schema: { type: 'string' } },
+        ],
+        responses: {
+          303: { description: 'Redirect to the budget page with `bank_flow` or `bank_flow_error`.' },
+          401: UNAUTHORIZED,
+          500: SERVER_ERROR,
+        },
+      }),
+    },
+    '/api/v1/budget/bank/flows/{id}': {
+      get: op({
+        tag: 'Budget',
+        summary: 'Accounts of the consent of a flow (only the person who started it)',
+        description: `Connecting: \`data: { flow_id, kind: 'connect', institution, expires_at, valid_until, budget_mode, private_allowed, accounts: [{ ref, name, iban_last4, currency, selectable, reason? }], budget_accounts: [{ id, name, type }] }\`. Only euro current accounts with an IBAN that are not linked yet are selectable; \`reason\` is \`bank_account_no_iban\`, \`bank_account_currency\`, \`bank_account_not_current\` or \`bank_account_already_linked\`. \`budget_accounts\` are the own, not archived budget accounts without a link. Renewing: \`data: { flow_id, kind: 'renew', connection_id, institution, expires_at, valid_until, accounts: [{ account_id, name, iban_last4, granted }] }\`, one entry per linked account of the connection. The IBAN is only shown with its last four characters. ${FLOW_STATE_REASONS}`,
+        params: [FLOW_ID],
+        responses: {
+          200: ok('The flow in `data`'),
+          400: { $ref: '#/components/responses/BadRequest' },
+          401: UNAUTHORIZED,
+          404: apiError('`bank_flow_not_found`.'),
+          409: apiError('`bank_flow_pending`.'),
+          410: apiError('`bank_flow_expired`.'),
+          500: SERVER_ERROR,
+        },
+      }),
+      delete: op({
+        tag: 'Budget',
+        summary: 'Cancel a flow and delete its consent at the service',
+        stateChanging: true,
+        description: '`data: { cancelled: true, revoked }`. Deletes the flow; a consent the bank already granted for it is revoked at the service (best effort, `revoked`). Nothing stays behind: no connection, no account, no booking. Unknown flow or one of another person: `404` `bank_flow_not_found`.',
+        params: [FLOW_ID],
+        responses: {
+          200: ok('`data: { cancelled, revoked }`'),
+          400: { $ref: '#/components/responses/BadRequest' },
+          401: UNAUTHORIZED,
+          404: apiError('`bank_flow_not_found`.'),
+          500: SERVER_ERROR,
+        },
+      }),
+    },
+    '/api/v1/budget/bank/flows/{id}/complete': {
+      post: op({
+        tag: 'Budget',
+        summary: 'Finish connecting (chosen accounts) or renewing',
+        stateChanging: true,
+        description: `Connecting: writes connection, the chosen linked accounts and new current accounts in one transaction and starts the first import: \`data: { connection_id, account_ids, job_id }\` (poll \`GET /bank/sync/{jobId}\`). Only the chosen accounts are stored. Refusals: \`400\` \`bank_accounts_required\`, \`bank_account_ref_invalid\`, \`bank_account_not_selectable\` (with \`params.reason\`), \`bank_visibility_invalid\`, \`bank_target_invalid\`, \`bank_private_requires_personal_mode\` (private in the shared budget mode); \`409\` \`bank_account_already_linked\`. Renewing (no body): the linked accounts of the connection are found again by their IBAN and get the new consent; accounts not granted again are marked "not granted": \`data: { connection_id, renewed: [id], not_granted: [id] }\`. Bookings, last fetch, target and visibility stay. The old consent is revoked at the service (best effort). No account found again: the connection stays unchanged, the new consent is revoked, \`409\` \`bank_renew_no_accounts\`. Connection gone or of another person: \`404\` \`bank_connection_not_found\`, \`403\` \`bank_not_owner\`. ${FLOW_STATE_REASONS}`,
+        params: [FLOW_ID],
+        requestBody: { content: { 'application/json': { schema: COMPLETE_BODY } } },
+        responses: {
+          200: ok('Connecting: `data: { connection_id, account_ids, job_id }`; renewing: `data: { connection_id, renewed, not_granted }`'),
+          400: apiError('`bank_accounts_required`, `bank_account_ref_invalid`, `bank_account_not_selectable`, `bank_visibility_invalid`, `bank_target_invalid`, `bank_private_requires_personal_mode`, or a body outside the schema.'),
+          401: UNAUTHORIZED,
+          403: apiError('`bank_not_owner`.'),
+          404: apiError('`bank_flow_not_found` or `bank_connection_not_found`.'),
+          409: apiError('`bank_flow_pending`, `bank_account_already_linked` or `bank_renew_no_accounts`.'),
+          410: apiError('`bank_flow_expired`.'),
+          500: SERVER_ERROR,
+        },
+      }),
+    },
+  };
+}
+
 export function budgetBankPaths() {
   return {
     '/api/v1/budget/bank/access': {
@@ -107,6 +267,7 @@ export function budgetBankPaths() {
         },
       }),
     },
+    ...bankFlowPaths(),
     '/api/v1/budget/bank/status': {
       get: op({
         tag: 'Budget',
