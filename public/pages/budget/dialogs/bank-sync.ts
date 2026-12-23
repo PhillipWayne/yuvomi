@@ -24,7 +24,7 @@ import { errorSentence } from '/utils/friendly-error.ts';
 import { showToast } from '/utils/toast-show.ts';
 import { budgetHooks } from '../state.ts';
 import { formatAmount } from '../format.ts';
-import { loadAccounts, reloadMonth } from '../data.ts';
+import { loadAccounts, loadBankConnections, reloadMonth } from '../data.ts';
 
 /** Abstand der Abfragen des Fortschritts (Pflichtenheft AF-3: jede Sekunde). */
 export const SYNC_POLL_MS = 1000;
@@ -244,6 +244,8 @@ function alignError(err: unknown): string {
 type SyncOptions = {
   /** Ein schon laufender Auftrag (Erstuebernahme nach dem Verbinden, B5). */
   jobId?: string | null;
+  /** Nur dieses verbundene Konto abrufen (id des verbundenen Kontos, FA-009) statt aller eigenen. */
+  accountId?: number | null;
 };
 
 /**
@@ -251,7 +253,7 @@ type SyncOptions = {
  * einem laufenden Auftrag. Der Dialog geht zuerst auf, die Anfrage laeuft
  * darin: so steht nie ein Dialog auf, den eine spaete Antwort geoeffnet hat.
  */
-export function openBankSync({ jobId = null }: SyncOptions = {}) {
+export function openBankSync({ jobId = null, accountId = null }: SyncOptions = {}) {
   let job: SyncJob | null = null;
   let failure: string | null = null;
   const aligned: AlignState = new Map();
@@ -312,7 +314,7 @@ export function openBankSync({ jobId = null }: SyncOptions = {}) {
       // Neue Buchungen und Salden sind da, auch wenn der Dialog vor dem Ende
       // geschlossen wurde; der Auftrag laeuft am Server weiter.
       if (changed || job) {
-        await Promise.all([loadAccounts(), reloadMonth()]);
+        await Promise.all([loadAccounts(), loadBankConnections(), reloadMonth()]);
         budgetHooks.renderBody!();
         refocusAfterRender();
       }
@@ -323,7 +325,7 @@ export function openBankSync({ jobId = null }: SyncOptions = {}) {
     try {
       let id = jobId;
       if (!id) {
-        const started = await api.post('/budget/bank/sync', {});
+        const started = await api.post('/budget/bank/sync', accountId ? { account_id: accountId } : {});
         id = String(started.data?.job_id ?? '');
       }
       if (!handle.isOpen() || !id) return;

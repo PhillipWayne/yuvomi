@@ -159,6 +159,7 @@ export async function renderBudget({
     '/budget/loans': { data: { loans: [], summary: { active_count: 0, remaining_amount: 0, remaining_installments: 0 } } },
     '/budget/accounts': () => ({ data: { accounts: structuredClone(accounts), net_worth: accounts.reduce((sum, a) => sum + Number(a.current_balance ?? 0), 0) } }),
     '/budget/bank/status': { data: { available: false, budget_mode: 'shared', can_connect: false, private_allowed: false } },
+    '/budget/bank/connections': { data: [] },
     '/budget/meta': { data: META },
     '/budget/plans': { data: { plans: [], savings: null, isCurrentMonth: true } },
     '/budget/stats': (/** @type {string} */ path) => {

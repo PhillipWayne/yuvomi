@@ -11,6 +11,10 @@
  *        nicht wählbare Konten mit Grund, „privat“ im gemeinsamen Modus deaktiviert mit Begründung,
  *        Abbrechen löscht den Vorgang, Abfrage des Abrufs jede Sekunde mit Live-Region, jede reason
  *        des Abrufs übersetzt mit nächstem Schritt, Texte unter budget.bank.* in allen 27 Sprachen.
+ *        Dazu die Verbindungsübersicht im Tab Konten (FA-004, FA-005, FA-022, FA-023, FA-024): Felder je
+ *        Konto, Aktionen nach Zustand (getrennt: weder Abruf noch Erneuern, abgelaufen: Erneuern statt
+ *        Abruf), Sichtbarkeit nur bei getrennten Budgets, Trennen mit Rückfrage zu den übrigen Konten,
+ *        andere Betrachter nur mit Kennzeichen und letztem Abruf, Erneuern mit wieder freigegebenen Konten.
  * Ausführen: npm run test:bank-ui
  */
 import test from 'node:test';
@@ -148,6 +152,8 @@ const { budgetDoor } = await import('./budget-door.js');
 const { setPermissions, clearPermissions } = await import('../public/permissions.ts');
 const connect = await import('../public/pages/budget/dialogs/bank-connect.ts');
 const sync = await import('../public/pages/budget/dialogs/bank-sync.ts');
+const views = await import('../public/pages/budget/views/bank-accounts.ts');
+const { budgetHooks } = await import('../public/pages/budget/state.ts');
 
 const de = JSON.parse(read('../public/locales/de.json'));
 const deBank = de.budget.bank;
@@ -564,9 +570,212 @@ test('budget.bank.* steht in allen 27 Sprachen mit denselben Schlüsseln und Pla
 });
 
 test('jeder Schlüssel budget.bank.*, den Verbinden und Abruf lesen, existiert', () => {
-  for (const path of ['../public/pages/budget/dialogs/bank-connect.ts', '../public/pages/budget/dialogs/bank-sync.ts', '../public/pages/budget/views/accounts.ts']) {
+  for (const path of ['../public/pages/budget/dialogs/bank-connect.ts', '../public/pages/budget/dialogs/bank-sync.ts', '../public/pages/budget/views/accounts.ts', '../public/pages/budget/views/bank-accounts.ts']) {
     for (const match of read(path).matchAll(/budget\.bank\.(\w+)/g)) {
       assert.ok(match[1] in deBank, `${path}: budget.bank.${match[1]} fehlt in de.json`);
     }
   }
+});
+
+// --------------------------------------------------------
+// Verbindungsübersicht im Tab Konten (FA-004, FA-005, FA-022, FA-023, FA-024)
+// --------------------------------------------------------
+
+/** @param {Record<string, unknown>} [over] */
+const linkedAccount = (over = {}) => ({
+  id: 11, name: 'Girokonto', iban_last4: '1234', budget_account_id: 1, budget_account_name: 'Giro', visibility: 'shared', state: 'active',
+  last_sync_at: '2026-10-10T08:00:00Z', oldest_booking_date: '2026-01-05', imported_count: 42, bank_balance: 110, balance_difference: 0, ...over,
+});
+/** @param {Record<string, unknown>} [over] */
+const connectionRow = (over = {}) => ({
+  id: 7, institution: 'Sparkasse Köln', valid_until_date: '2026-12-31', state: 'active',
+  accounts: [linkedAccount(), linkedAccount({ id: 12, name: 'Tagesgeld', iban_last4: '9876', budget_account_id: 2, budget_account_name: 'Spar' })], ...over,
+});
+
+/** Der Abschnitt der Verbindungen als Markup, mit Rechten. */
+function connectionsPage(/** @type {Record<string, unknown>} */ patch, access = 'write') {
+  setPermissions({ modules: { budget: access } });
+  try {
+    return withBudgetState({ bankStatus: AVAILABLE, bankConnections: [connectionRow()], bankConnectionsFailed: false, ...patch }, () => markupOf(views.renderBankConnections()));
+  } finally { clearPermissions(); }
+}
+
+const NOT_OFFERED = { sync: false, renew: false, visibility: null, align: false, disconnect: false };
+
+test('Aktionen nach Zustand: gültig ruft ab, abgelaufen erneuert statt abzurufen, getrennt bietet beides nicht', () => {
+  const rules = { readOnly: false, privateAllowed: true };
+  const actions = (/** @type {any} */ over, /** @type {any} */ r = rules) => views.bankAccountActions(/** @type {any} */ (linkedAccount(over)), r);
+  assert.deepEqual([actions({}).sync, actions({}).renew], [true, false], 'aktiv: Abruf, kein Erneuern nötig');
+  assert.deepEqual([actions({ state: 'expiring' }).sync, actions({ state: 'expiring' }).renew], [true, true], 'läuft bald ab: beides');
+  for (const state of ['expired', 'revoked', 'not_granted']) {
+    assert.deepEqual([actions({ state }).sync, actions({ state }).renew], [false, true], `${state}: Erneuern statt Abruf`);
+  }
+  assert.deepEqual(views.bankAccountActions(/** @type {any} */ ({ ...linkedAccount(), disconnected: true }), rules), NOT_OFFERED, 'getrennt');
+  assert.deepEqual(views.bankAccountActions(/** @type {any} */ ({ ...linkedAccount({ state: 'expired' }), disconnected: true }), rules), NOT_OFFERED, 'getrennt und abgelaufen');
+  assert.deepEqual(actions({}, { readOnly: true, privateAllowed: true }), NOT_OFFERED, 'nur lesend');
+  assert.equal(actions({}).visibility, 'private');
+  assert.equal(actions({ visibility: 'private' }).visibility, 'shared');
+  assert.equal(actions({}, { readOnly: false, privateAllowed: false }).visibility, null, 'nur bei getrennten Budgets');
+  assert.equal(actions({ balance_difference: 12.5 }).align, true);
+  assert.equal(actions({ balance_difference: 0.004 }).align, false);
+  assert.equal(actions({ balance_difference: null, bank_balance: null }).align, false, 'ohne Saldo der Bank nichts anzugleichen');
+});
+
+test('Übersicht: Sparkasse, Konto, gekürzte IBAN, Budget-Konto, Sichtbarkeit, Abruf, ältester Umsatz, Anzahl, Gültigkeit, Zustand', () => {
+  // Ohne Wörterbuch zeigt t() Schlüssel und Werte: so sind die Felder prüfbar.
+  const markup = connectionsPage({});
+  assert.match(markup, /Sparkasse Köln/);
+  assert.match(markup, /budget\.bank\.accountWithIban\{"name":"Girokonto","last4":"1234"\}/);
+  assert.doesNotMatch(markup, /DE\d{2}/, 'keine volle IBAN');
+  assert.match(markup, /budget\.bank\.budgetAccount\{"name":"Giro"\}/);
+  assert.match(markup, /budget\.bank\.visibilityBadgeShared/);
+  assert.match(markup, /budget\.bank\.lastFetch\{"date":"[^"]+"\}/);
+  assert.match(markup, /budget\.bank\.oldestBooking\{"date":"[^"]+"\}/);
+  assert.match(markup, /budget\.bank\.importedCount\{"count":42\}/);
+  assert.match(markup, /budget\.bank\.validUntil\{"date":"[^"]+"\}/);
+  assert.match(markup, /data-bank-state-badge>budget\.bank\.stateActive</);
+  const one = (/** @type {string} */ state) => connectionsPage({ bankConnections: [connectionRow({ state, accounts: [linkedAccount({ state })] })] });
+  assert.match(one('expiring'), />budget\.bank\.stateExpiring</);
+  assert.match(one('expired'), />budget\.bank\.stateExpired</);
+  assert.match(one('not_granted'), />budget\.bank\.stateNotGranted</);
+  assert.match(connectionsPage({ bankConnections: [connectionRow({ accounts: [linkedAccount({ visibility: 'private' })] })] }), /budget\.bank\.visibilityBadgePrivate/);
+  assert.match(connectionsPage({ bankConnections: [connectionRow({ accounts: [linkedAccount({ last_sync_at: null, imported_count: 0, oldest_booking_date: null })] })] }),
+    /budget\.bank\.neverFetched[\s\S]*budget\.bank\.noImported/);
+  g.__tDict = dict;
+  assert.match(connectionsPage({}), /data-bank-state-badge>Aktiv</);
+  assert.match(connectionsPage({ bankConnections: [connectionRow({ accounts: [linkedAccount({ state: 'not_granted' })] })] }), />Nicht freigegeben</);
+});
+
+test('Übersicht: abgelaufene Freigabe bietet Erneuern statt Abruf; aktive bietet Abruf; Trennen immer', () => {
+  g.__tDict = dict;
+  const expired = connectionsPage({ bankConnections: [connectionRow({ state: 'expired', accounts: [linkedAccount({ state: 'expired' })] })] });
+  assert.doesNotMatch(expired, /data-bank-action="sync"/);
+  assert.match(expired, /data-bank-action="renew" data-bank-id="7"/);
+  assert.match(expired, /data-bank-action="disconnect"/);
+  const active = connectionsPage({});
+  assert.match(active, /data-bank-action="sync" data-bank-id="11"/);
+  assert.doesNotMatch(active, /data-bank-action="renew"/);
+  const gap = connectionsPage({ bankConnections: [connectionRow({ accounts: [linkedAccount({ balance_difference: 12.5 })] })] });
+  assert.match(gap, /data-bank-action="align"/);
+  assert.match(gap, /liegt \{\{amount\}\} unter dem Saldo der Bank/);
+  assert.doesNotMatch(active, /data-bank-action="align"/);
+});
+
+test('Sichtbarkeit ändern nur bei getrennten Budgets; ohne Schreibrecht oder Zugang nichts (FA-005)', () => {
+  assert.match(connectionsPage({}), /data-bank-action="visibility-private"/);
+  const priv = connectionsPage({ bankConnections: [connectionRow({ accounts: [linkedAccount({ visibility: 'private' })] })] });
+  assert.match(priv, /data-bank-action="visibility-shared"/);
+  assert.doesNotMatch(connectionsPage({ bankStatus: { ...AVAILABLE, private_allowed: false } }), /data-bank-action="visibility/);
+  assert.doesNotMatch(connectionsPage({}, 'read'), /data-bank-action|budget-bank-connection/);
+  assert.doesNotMatch(connectionsPage({ bankStatus: { ...AVAILABLE, available: false } }), /budget-bank-connection/);
+  assert.doesNotMatch(connectionsPage({ bankConnections: [] }), /budget-bank-connection/, 'ohne eigene Verbindung nichts');
+  g.__tDict = dict;
+  assert.match(connectionsPage({ bankConnections: null, bankConnectionsFailed: true }), /role="alert">Die Verbindungen konnten nicht geladen werden/);
+});
+
+test('andere Betrachter sehen in der Kontenliste nur Kennzeichen und letzten Abruf, keine Aktionen', () => {
+  g.__tDict = dict;
+  const foreign = { ...FOREIGN_LINKED, bank: { ...FOREIGN_LINKED.bank, last_sync_at: '2026-10-10T08:00:00Z' } };
+  const page = accountsPage({ bankStatus: AVAILABLE, accounts: [foreign], bankConnections: [] });
+  assert.match(page, /data-bank-badge="linked">Bank verbunden · Letzter Abruf:/);
+  assert.doesNotMatch(page, /data-bank-action|budget-bank-sync/);
+  const gone = accountsPage({ bankStatus: AVAILABLE, accounts: [{ ...OWN_LINKED, bank: { linked: false, last_sync_at: null, is_owner: false, disconnected: true } }], bankConnections: [] });
+  assert.match(gone, /data-bank-badge="disconnected">Verbindung getrennt/);
+  assert.doesNotMatch(gone, /data-bank-action|budget-bank-sync/, 'getrennt: weder Abruf noch Erneuern');
+  assert.match(accountsPage({ bankStatus: AVAILABLE, accounts: [{ ...OWN_LINKED, bank: { ...OWN_LINKED.bank, last_sync_at: null } }], bankConnections: [] }), /Noch nicht abgerufen/);
+});
+
+test('Trennen: die Rückfrage erklärt den Erhalt der Buchungen und nennt die übrigen Konten der Freigabe (FA-024)', () => {
+  const connection = connectionRow();
+  const texts = views.disconnectTexts(/** @type {any} */ (connection), 11);
+  assert.match(texts.title, /disconnectTitle.*Girokonto/);
+  assert.match(texts.detail, /budget\.bank\.disconnectKeeps/);
+  assert.match(texts.detail, /budget\.bank\.disconnectOthers.*Tagesgeld/);
+  assert.doesNotMatch(texts.detail, /Girokonto/, 'das getrennte Konto steht nicht bei den übrigen');
+  const single = views.disconnectTexts(/** @type {any} */ ({ ...connection, accounts: [connection.accounts[0]] }), 11);
+  assert.match(single.detail, /budget\.bank\.disconnectLast\{"bank":"Sparkasse Köln"\}/);
+  assert.doesNotMatch(single.detail, /disconnectOthers/);
+  g.__tDict = dict;
+  assert.match(deBank.disconnectKeeps, /bleiben im Budget erhalten/);
+  assert.match(deBank.disconnectOthers, /übrigen Konten dieser Freigabe/);
+});
+
+test('Aktionen sprechen mit dem Server: Trennen erst nach Bestätigung, Sichtbarkeit, Angleichen', async () => {
+  /** @type {string[]} */
+  const calls = [];
+  /** @type {any[]} */
+  const questions = [];
+  /** @type {any} */
+  let confirmAnswer = false;
+  g.__confirmModal = async (/** @type {string} */ q, /** @type {any} */ o) => { questions.push([q, o?.detail]); return confirmAnswer; };
+  g.__apiStub = {
+    get: async () => ({ data: [] }),
+    post: async (/** @type {string} */ path, /** @type {any} */ body) => { calls.push(`POST ${path} ${JSON.stringify(body)}`); return { data: {} }; },
+    patch: async (/** @type {string} */ path, /** @type {any} */ body) => { calls.push(`PATCH ${path} ${JSON.stringify(body)}`); return { data: {} }; },
+    delete: async (/** @type {string} */ path) => { calls.push(`DELETE ${path}`); return { data: {} }; },
+  };
+  const rendered = [];
+  const before = budgetHooks.renderBody;
+  budgetHooks.renderBody = () => { rendered.push(1); };
+  setPermissions({ modules: { budget: 'write' } });
+  try {
+    // withBudgetState stellt den Zustand sofort zurück: für awaits den Zustand selbst setzen.
+    const kept = { ...budgetDoor.state };
+    Object.assign(budgetDoor.state, { currency: 'EUR', accounts: [], bankStatus: AVAILABLE, bankConnections: [connectionRow()] });
+    try {
+      await views.runBankAction('disconnect', 11);
+      assert.equal(questions.length, 1);
+      assert.match(questions[0][1], /Tagesgeld/);
+      assert.deepEqual(calls, [], 'abgelehnt: nichts gelöscht');
+      confirmAnswer = true;
+      await views.runBankAction('disconnect', 11);
+      assert.deepEqual(calls, ['DELETE /budget/bank/accounts/11']);
+      calls.length = 0;
+      await views.runBankAction('visibility-private', 12);
+      await views.runBankAction('align', 11);
+      assert.deepEqual(calls, ['PATCH /budget/bank/accounts/12 {"visibility":"private"}', 'POST /budget/bank/accounts/11/align-balance {}']);
+    } finally { Object.assign(budgetDoor.state, kept); }
+  } finally {
+    clearPermissions();
+    budgetHooks.renderBody = before;
+    delete g.__confirmModal;
+    delete g.__apiStub;
+  }
+  assert.equal(rendered.length, 3, 'nach jeder Änderung zeichnet die Seite neu');
+});
+
+test('Erneuern: der Vorgang der Art renew, Weiterleitung zur Sparkasse; Rücksprung zeigt wieder freigegebene Konten (FA-023)', async () => {
+  /** @type {any[]} */
+  const posts = [];
+  g.__apiStub = { post: async (/** @type {string} */ path, /** @type {any} */ body) => { posts.push([path, body]); return { data: { flow_id: 'f', redirect_to: 'javascript:alert(1)' } }; } };
+  assert.equal(await connect.startRenewal(7), false, 'eine unsichere Adresse ist keine Weiterleitung');
+  assert.deepEqual(posts, [['/budget/bank/flows', { kind: 'renew', connection_id: 7 }]]);
+  delete g.__apiStub;
+
+  const flow = { flow_id: 'f', kind: 'renew', institution: 'Sparkasse Köln', valid_until: '2027-03-01', connection_id: 7,
+    accounts: [{ account_id: 11, name: 'Girokonto', iban_last4: '1234', granted: true }, { account_id: 12, name: 'Tagesgeld', iban_last4: '9876', granted: false }] };
+  const asState = (/** @type {any} */ over) => /** @type {any} */ ({ step: 'renew', loading: false, error: null, institutions: null, query: '', picked: '', flow: null, choices: [], busy: false, renew: flow, ...over });
+  const before = markupOf(connect.connectViewMarkup(asState({})));
+  assert.match(before, /budget\.bank\.renewIntro\{"bank":"Sparkasse Köln"\}/);
+  assert.match(before, /data-renew-account="11"[\s\S]*budget\.bank\.renewGranted/);
+  assert.match(before, /data-renew-account="12"[\s\S]*budget\.bank\.renewNotGranted/);
+  const after = markupOf(connect.connectViewMarkup(asState({ step: 'renewed', renewResult: { connection_id: 7, renewed: [11], not_granted: [12] } })));
+  assert.match(after, /data-renewed-accounts>budget\.bank\.renewedList.*Girokonto/);
+  assert.doesNotMatch(after.match(/data-renewed-accounts>[^<]*/)?.[0] ?? '', /Tagesgeld/);
+  assert.match(after, /data-not-granted-accounts>budget\.bank\.notGrantedList.*Tagesgeld/);
+  assert.doesNotMatch(after.match(/data-not-granted-accounts>[^<]*/)?.[0] ?? '', /Girokonto/);
+  g.__tDict = dict;
+  assert.equal(connect.bankFlowError('bank_renew_no_accounts'), dict['budget.bank.errorRenewNoAccounts']);
+});
+
+test('Abruf je Konto: der Dialog schickt account_id, ohne Angabe ruft er alle ab (FA-009)', async () => {
+  /** @type {any[]} */
+  const bodies = [];
+  g.__apiStub = { post: async (/** @type {string} */ _p, /** @type {any} */ body) => { bodies.push(body); return new Promise(() => {}); } };
+  g.__openModal = () => {};
+  sync.openBankSync({ accountId: 11 });
+  sync.openBankSync();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  delete g.__apiStub;
+  assert.deepEqual(bodies, [{ account_id: 11 }, {}]);
 });

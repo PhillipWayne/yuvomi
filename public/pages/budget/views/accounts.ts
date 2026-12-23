@@ -18,6 +18,7 @@ import { amountByRole, formatAmount } from '../format.ts';
 import { openAccountModal, openAccountReadView } from '../dialogs/account.ts';
 import { bankConnectOffered, bankSyncOffered, openBankConnect } from '../dialogs/bank-connect.ts';
 import { openBankSync } from '../dialogs/bank-sync.ts';
+import { bankBadgeMarkup, renderBankConnections, wireBankConnections } from './bank-accounts.ts';
 import type { BudgetAccount } from '../types.ts';
 
 /**
@@ -183,6 +184,7 @@ export function renderAccountsPage(): Markup {
                   Konto-Dialog. */ nothing}
             <span class="budget-account__type">${accountTypeLabel(a.type)}</span>
             ${creditMeta}
+            ${bankBadgeMarkup(a)}
           </span>
           <span class="budget-account__figures">
             <span class="budget-account__balance ${balClass}">${formatAmount(a.current_balance!, accountCurrency(a.id))}</span>
@@ -206,6 +208,7 @@ export function renderAccountsPage(): Markup {
       <div class="budget-accounts">
         ${foreign(glance)}
         <div class="budget-accounts__list">${cards}</div>
+        ${renderBankConnections()}
       </div>
     </div>`;
 }
@@ -214,6 +217,7 @@ export function wireAccountsPage() {
   budgetMod._container!.querySelector('#budget-add-account-empty')?.addEventListener('click', () => openAccountModal());
   budgetMod._container!.querySelector('#budget-bank-connect')?.addEventListener('click', () => openBankConnect());
   budgetMod._container!.querySelector('[data-action="bank-connect"]')?.addEventListener('click', () => openBankConnect());
+  wireBankConnections();
   budgetMod._container!.querySelector('#budget-bank-sync')?.addEventListener('click', () => openBankSync());
   budgetMod._container!.querySelector('#budget-toggle-archived')?.addEventListener('click', () => {
     state.accountsShowArchived = !state.accountsShowArchived;

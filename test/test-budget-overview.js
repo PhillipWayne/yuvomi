@@ -666,7 +666,7 @@ test('Nur-lesen: Konten - Bearbeiten weg und gesperrt, Kontoauszug und Archiv-Fi
 
 test('Nur-lesen: jeder schreibende Bedienhaken ohne data-action (WRITE_HOOKS) steht wirklich auf der Seite - und nur mit Schreibrecht', async () => {
   const hooks = String(/** @type {any} */ ((await import('../public/pages/budget/read-only.ts'))).WRITE_HOOKS).split(',').map((s) => s.trim()).sort();
-  assert.deepEqual(hooks, ['#budget-add-account-empty', '#budget-bank-connect', '#budget-bank-sync', '#budget-empty-loan', '#budget-manage-categories', '#empty-cta-budget', '[data-edit]'],
+  assert.deepEqual(hooks, ['#budget-add-account-empty', '#budget-bank-connect', '#budget-bank-sync', '#budget-empty-loan', '#budget-manage-categories', '#empty-cta-budget', '[data-bank-action]', '[data-edit]'],
     'die Liste selbst: ein Haken, der wegfaellt, waere sonst nur auf der Seite unbewacht');
   /** @type {Set<string>} */
   const seen = new Set();
@@ -679,6 +679,8 @@ test('Nur-lesen: jeder schreibende Bedienhaken ohne data-action (WRITE_HOOKS) st
     // Die Bank-Anbindung (B14): Verbinden ohne, Abrufen mit eigenem verbundenem Konto.
     { tab: 'accounts', accounts: [KONTO], answers: { '/budget/bank/status': BANK_STATUS } },
     { tab: 'accounts', accounts: [BANK_KONTO], answers: { '/budget/bank/status': BANK_STATUS } },
+    // Die eigenen Verbindungen (B14, FA-022) mit ihren Aktionen.
+    { tab: 'accounts', accounts: [BANK_KONTO], answers: { '/budget/bank/status': BANK_STATUS, '/budget/bank/connections': { data: [{ id: 7, institution: 'Sparkasse', valid_until_date: '2027-01-01', state: 'active', accounts: [{ id: 11, name: 'Giro', iban_last4: '1234', budget_account_id: 5, budget_account_name: 'Sparkasse', visibility: 'shared', state: 'active', last_sync_at: null, oldest_booking_date: null, imported_count: 0, bank_balance: null, balance_difference: null }] }] } } },
   ];
   for (const state of states) {
     await withBudget({ ...state, access: 'write' }, async (page) => {

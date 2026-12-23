@@ -14,6 +14,11 @@
  *      gewaehltem Konto ein neues Budget-Konto (Name vorbelegt) oder ein
  *      vorhandenes und die Sichtbarkeit (Vorgabe geteilt; privat nur bei
  *      getrennten Budgets, sonst deaktiviert mit Begruendung).
+ * Freigabe erneuern (FA-023): derselbe Rueckweg, aber ein Vorgang der Art
+ * `renew` (`startRenewal`, aufgerufen aus views/bank-accounts.ts). Der Dialog
+ * zeigt dann je Konto der Verbindung, ob die Bank es wieder freigegeben hat,
+ * und nach dem Bestaetigen, welche Konten wieder freigegeben sind und welche
+ * nicht.
  * Abbrechen und Schliessen loeschen einen offenen Vorgang (DELETE
  * /budget/bank/flows/:id); es bleibt nichts zurueck. Nach dem Uebernehmen
  * zeigt bank-sync.ts den Fortschritt der Erstuebernahme.
@@ -31,7 +36,7 @@ import { renderPageSearch, wirePageSearch } from '/utils/page-search.ts';
 import { reloadAfterSave } from '/utils/reload-after-save.ts';
 import { showToast } from '/utils/toast-show.ts';
 import { budgetHooks } from '../state.ts';
-import { loadAccounts } from '../data.ts';
+import { loadAccounts, loadBankConnections } from '../data.ts';
 import type { BudgetAccount, BudgetBankStatus } from '../types.ts';
 import { SYNC_ERROR_KEYS, openBankSync, syncErrorText } from './bank-sync.ts';
 
@@ -54,6 +59,19 @@ export type ConnectFlow = {
   accounts: FlowAccount[];
   budget_accounts: Array<{ id: number; name: string; type?: string }>;
 };
+
+/** GET /budget/bank/flows/:id eines Vorgangs der Art `renew` (FA-023). */
+type RenewFlow = {
+  flow_id: string;
+  kind: 'renew';
+  institution: string;
+  valid_until?: string | null;
+  connection_id: number;
+  accounts: Array<{ account_id: number; name: string | null; iban_last4: string | null; granted: boolean }>;
+};
+
+/** Antwort auf POST /budget/bank/flows/:id/complete beim Erneuern. */
+type RenewResult = { connection_id: number; renewed: number[]; not_granted: number[] };
 
 /** Was die Person je waehlbarem Konto festlegt. */
 export type AccountChoice = {
@@ -120,6 +138,8 @@ export const FLOW_ERROR_KEYS = new Map<string, string>([
   ['bank_accounts_required', 'budget.bank.accountsRequired'],
   ['bank_write_required', 'budget.bank.errorWriteRequired'],
   ['bank_not_owner', 'budget.bank.errorNotOwner'],
+  ['bank_renew_no_accounts', 'budget.bank.errorRenewNoAccounts'],
+  ['bank_connection_not_found', 'budget.bank.errorConnectionGone'],
   ...[...SYNC_ERROR_KEYS].filter(([reason]) => reason.startsWith('bank_service') || reason === 'bank_access_invalid'
     || reason === 'bank_institution_unavailable'),
 ]);
@@ -273,7 +293,7 @@ export function safeRedirect(url: unknown): string | null {
 // Der Dialog
 // --------------------------------------------------------
 
-type Step = 'bank' | 'redirect' | 'accounts';
+type Step = 'bank' | 'redirect' | 'accounts' | 'renew' | 'renewed';
 
 type DialogState = {
   step: Step;
@@ -285,6 +305,9 @@ type DialogState = {
   flow: ConnectFlow | null;
   choices: AccountChoice[];
   busy: boolean;
+  /** Erneuern (FA-023): der Vorgang und, nach dem Bestaetigen, sein Ergebnis. */
+  renew?: RenewFlow | null;
+  renewResult?: RenewResult | null;
 };
 
 function stepLine(step: Step): Markup {
@@ -391,15 +414,132 @@ function accountsStep(s: DialogState): Markup {
       </div>`)}`;
 }
 
+/** Name und gekuerzte IBAN eines Kontos der Verbindung. */
+function renewAccountLabel(account: RenewFlow['accounts'][number]): string {
+  return accountLabel({ name: account.name, iban_last4: account.iban_last4 });
+}
+
+/**
+ * Erneuern, vor dem Bestaetigen: je Konto der Verbindung, ob die Bank es
+ * wieder freigegeben hat (FA-023). Ein Konto ohne Freigabe bleibt verbunden,
+ * ruft aber nichts mehr ab.
+ */
+function renewStep(s: DialogState): Markup {
+  const flow = s.renew!;
+  return html`
+    ${s.error ? html`<p class="form-error" role="alert">${s.error}</p>` : nothing}
+    <p class="budget-bank__hint">${t('budget.bank.renewIntro', { bank: flow.institution })}</p>
+    <ul class="budget-bank__results" id="bank-renew-accounts">
+      ${flow.accounts.map((a) => html`
+        <li class="budget-bank__result" data-renew-account="${a.account_id}">
+          <p><strong>${renewAccountLabel(a)}</strong></p>
+          <p class="budget-bank__hint">${t(a.granted ? 'budget.bank.renewGranted' : 'budget.bank.renewNotGranted')}</p>
+        </li>`)}
+    </ul>`;
+}
+
+/** Erneuern, nach dem Bestaetigen: welche Konten wieder freigegeben sind und welche nicht. */
+function renewedStep(s: DialogState): Markup {
+  const flow = s.renew!;
+  const result = s.renewResult ?? { connection_id: flow.connection_id, renewed: [], not_granted: [] };
+  const names = (ids: number[]) => flow.accounts.filter((a) => ids.includes(a.account_id)).map(renewAccountLabel).join(', ');
+  return html`
+    <p role="status" tabindex="-1" data-renewed="${flow.connection_id}">${t('budget.bank.renewDone', { bank: flow.institution })}</p>
+    ${result.renewed.length ? html`<p data-renewed-accounts>${t('budget.bank.renewedList', { accounts: names(result.renewed) })}</p>` : nothing}
+    ${result.not_granted.length ? html`<p class="form-error" data-not-granted-accounts>${t('budget.bank.notGrantedList', { accounts: names(result.not_granted) })}</p>` : nothing}`;
+}
+
 /** Der Inhalt des Dialogs zum Zustand; exportiert fuer test:bank-ui. */
 export function connectViewMarkup(s: DialogState): Markup {
+  if (s.step === 'renew' && s.renew) return renewStep(s);
+  if (s.step === 'renewed' && s.renew) return renewedStep(s);
   if (s.step === 'redirect') return redirectStep(s);
   if (s.step === 'accounts' && s.flow) return accountsStep(s);
   return bankStep(s);
 }
 
 function primaryLabel(s: DialogState): string {
+  if (s.step === 'renew') return t('budget.bank.renew');
   return s.step === 'accounts' ? t('budget.bank.complete') : t('budget.bank.continueToBank');
+}
+
+/** Liest die Auswahl aus den Feldern des Schritts 3. */
+function readChoiceFields(view: HTMLElement | null, choices: AccountChoice[]) {
+  for (const choice of choices) {
+    const take = view?.querySelector<HTMLInputElement>(`[data-take="${choice.ref}"]`);
+    const target = view?.querySelector<HTMLSelectElement>(`[data-target="${choice.ref}"]`);
+    const name = view?.querySelector<HTMLInputElement>(`[data-name="${choice.ref}"]`);
+    const visibility = view?.querySelector<HTMLInputElement>(`[data-visibility="${choice.ref}"]:checked`);
+    if (take) choice.take = take.checked;
+    if (target) choice.target = target.value === 'new' ? 'new' : Number(target.value);
+    if (name) choice.newName = name.value;
+    if (visibility) choice.visibility = visibility.value === 'private' ? 'private' : 'shared';
+  }
+}
+
+/** Das Ergebnis des Erneuerns aus der Antwort des Servers. */
+function renewResultOf(data: Record<string, unknown> | null | undefined, flow: RenewFlow): RenewResult {
+  const ids = (value: unknown) => (Array.isArray(value) ? value.map(Number) : []);
+  return {
+    connection_id: Number(data?.connection_id ?? flow.connection_id),
+    renewed: ids(data?.renewed),
+    not_granted: ids(data?.not_granted),
+  };
+}
+
+/** Aenderung eines Feldes im Dialog: Ein- und Ausblenden am Ort, dann die Auswahl lesen. */
+function onViewChange(event: Event, view: HTMLElement | null, s: DialogState) {
+  const target = event.target as HTMLInputElement;
+  if (target.name === 'bank-institution') { s.picked = target.value; return; }
+  // Ein Neuzeichnen naehme dem Haken oder der Auswahl den Fokus.
+  if (target.dataset.take !== undefined) {
+    const details = view?.querySelector<HTMLElement>(`[data-details="${target.dataset.take}"]`);
+    if (details) details.hidden = !target.checked;
+  } else if (target.dataset.target !== undefined) {
+    const group = view?.querySelector<HTMLElement>(`[data-new-name="${target.dataset.target}"]`);
+    if (group) group.hidden = target.value !== 'new';
+  }
+  readChoiceFields(view, s.choices);
+}
+
+function mountConnectDialog(body: HTMLElement) {
+  draw(body, html`
+    <div id="bank-connect-view"></div>
+    <div class="modal-panel__footer">
+      <button type="button" class="btn btn--secondary" id="bank-connect-cancel">${t('common.cancel')}</button>
+      <button type="button" class="btn btn--primary" id="bank-connect-primary">${t('budget.bank.continueToBank')}</button>
+    </div>`);
+}
+
+/** Der Titel des offenen Dialogs, wenn sich zeigt, dass es ein Erneuern ist. */
+function renameDialog(panel: HTMLElement | null, title: string) {
+  const heading = panel?.querySelector('.modal-panel__title');
+  if (heading) heading.textContent = title;
+}
+
+/** Nach dem Erneuern zeigt die Seite die neuen Zustaende. */
+function reloadAfterRenewal() {
+  Promise.all([loadAccounts(), loadBankConnections()]).then(() => { budgetHooks.renderBody!(); refocusAfterRender(); });
+}
+
+/**
+ * Das Suchfeld (renderPageSearch) entsteht mit Schritt 1 neu; verdrahtet
+ * wird jedes einmal. Die Suche zeichnet nur die Liste neu: das Feld behaelt
+ * Fokus und Cursor.
+ */
+function wireInstitutionSearch(view: HTMLElement | null, s: DialogState) {
+  const input = view?.querySelector<HTMLInputElement>('#bank-search');
+  if (!view || !input || input.dataset.wired) return;
+  input.dataset.wired = '1';
+  wirePageSearch(view, {
+    id: 'bank-search',
+    delay: 0,
+    onQuery: (query: string) => {
+      s.query = query;
+      const list = view.querySelector<HTMLElement>('#bank-institutions');
+      if (list) draw(list, institutionList(s));
+    },
+  });
 }
 
 type OpenOptions = {
@@ -424,40 +564,23 @@ export function openBankConnect({ flowId = null, error = null }: OpenOptions = {
     flow: null,
     choices: [],
     busy: false,
+    renew: null,
+    renewResult: null,
   };
   let openFlowId: string | null = flowId;
   let view: HTMLElement | null = null;
   let primary: HTMLButtonElement | null = null;
   let panelEl: HTMLElement | null = null;
+  let renewedChanged = false;
 
   const paint = () => {
     if (view) draw(view, connectViewMarkup(s));
     if (primary) {
       primary.textContent = primaryLabel(s);
-      primary.hidden = s.step === 'redirect' || (s.step === 'accounts' && (!s.flow || !s.choices.length));
+      primary.hidden = s.step === 'redirect' || s.step === 'renewed' || (s.step === 'accounts' && (!s.flow || !s.choices.length));
       primary.setAttribute('aria-busy', String(s.busy));
     }
-    wireSearch();
-  };
-
-  /**
-   * Das Suchfeld (renderPageSearch) entsteht mit Schritt 1 neu; verdrahtet
-   * wird jedes einmal. Die Suche zeichnet nur die Liste neu: das Feld behaelt
-   * Fokus und Cursor.
-   */
-  const wireSearch = () => {
-    const input = view?.querySelector<HTMLInputElement>('#bank-search');
-    if (!view || !input || input.dataset.wired) return;
-    input.dataset.wired = '1';
-    wirePageSearch(view, {
-      id: 'bank-search',
-      delay: 0,
-      onQuery: (query: string) => {
-        s.query = query;
-        const list = view?.querySelector<HTMLElement>('#bank-institutions');
-        if (list) draw(list, institutionList(s));
-      },
-    });
+    wireInstitutionSearch(view, s);
   };
 
   /** Neuer Schritt: neu zeichnen, der Fokus geht in sein erstes Feld (dialog-focus.ts). */
@@ -481,7 +604,6 @@ export function openBankConnect({ flowId = null, error = null }: OpenOptions = {
     s.loading = false;
     paint();
   };
-
   const showBankStep = (message: string | null) => {
     openFlowId = null;
     s.step = 'bank';
@@ -498,28 +620,20 @@ export function openBankConnect({ flowId = null, error = null }: OpenOptions = {
     try {
       const res = await api.get(`/budget/bank/flows/${id}`);
       if (!handle.isOpen()) return;
+      s.loading = false;
+      if (res.data?.kind === 'renew') {
+        Object.assign(s, { renew: res.data as RenewFlow, step: 'renew' });
+        renameDialog(panelEl, t('budget.bank.renew'));
+        enterStep();
+        return;
+      }
       s.flow = res.data as ConnectFlow;
       s.choices = initialChoices(s.flow);
-      s.loading = false;
       enterStep();
     } catch (err) {
       if (!handle.isOpen()) return;
       s.loading = false;
       showBankStep(bankFlowError(err));
-    }
-  };
-
-  /** Liest die Auswahl aus den Feldern des Schritts 3. */
-  const readChoices = () => {
-    for (const choice of s.choices) {
-      const take = view?.querySelector<HTMLInputElement>(`[data-take="${choice.ref}"]`);
-      const target = view?.querySelector<HTMLSelectElement>(`[data-target="${choice.ref}"]`);
-      const name = view?.querySelector<HTMLInputElement>(`[data-name="${choice.ref}"]`);
-      const visibility = view?.querySelector<HTMLInputElement>(`[data-visibility="${choice.ref}"]:checked`);
-      if (take) choice.take = take.checked;
-      if (target) choice.target = target.value === 'new' ? 'new' : Number(target.value);
-      if (name) choice.newName = name.value;
-      if (visibility) choice.visibility = visibility.value === 'private' ? 'private' : 'shared';
     }
   };
 
@@ -550,8 +664,29 @@ export function openBankConnect({ flowId = null, error = null }: OpenOptions = {
     }
   };
 
+  const completeRenewal = async () => {
+    const id = openFlowId;
+    if (!id || !s.renew) return;
+    Object.assign(s, { busy: true, error: null });
+    paint();
+    try {
+      const res = await api.post(`/budget/bank/flows/${id}/complete`, {});
+      openFlowId = null; // verbraucht: das Schliessen loescht nichts mehr
+      if (!handle.isOpen()) return;
+      Object.assign(s, { renewResult: renewResultOf(res.data, s.renew), step: 'renewed', busy: false });
+      paint();
+      renewedChanged = true;
+      panelEl?.querySelector<HTMLElement>('[data-renewed]')?.focus();
+    } catch (err) {
+      if (!handle.isOpen()) return;
+      Object.assign(s, { busy: false, error: bankFlowError(err) });
+      paint();
+    }
+  };
+
   const complete = async () => {
-    readChoices();
+    if (s.step === 'renew') { await completeRenewal(); return; }
+    readChoiceFields(view, s.choices);
     const problems = choiceProblems(s.choices);
     if (problems.length) {
       reportFieldErrors(problems.map((p) => {
@@ -590,12 +725,7 @@ export function openBankConnect({ flowId = null, error = null }: OpenOptions = {
     title: t('budget.bank.connect'),
     size: 'sm',
     dirtyGuard: false,
-    mount: (body: HTMLElement) => draw(body, html`
-      <div id="bank-connect-view"></div>
-      <div class="modal-panel__footer">
-        <button type="button" class="btn btn--secondary" id="bank-connect-cancel">${t('common.cancel')}</button>
-        <button type="button" class="btn btn--primary" id="bank-connect-primary">${t('budget.bank.continueToBank')}</button>
-      </div>`),
+    mount: mountConnectDialog,
     onSave(panel: HTMLElement) {
       panelEl = panel;
       view = panel.querySelector<HTMLElement>('#bank-connect-view');
@@ -604,22 +734,9 @@ export function openBankConnect({ flowId = null, error = null }: OpenOptions = {
       primary?.addEventListener('click', () => {
         if (s.busy || s.loading) return;
         if (s.step === 'bank') goToBank();
-        else if (s.step === 'accounts') complete();
+        else if (s.step === 'accounts' || s.step === 'renew') complete();
       });
-      view?.addEventListener('change', (event) => {
-        const target = event.target as HTMLInputElement;
-        if (target.name === 'bank-institution') { s.picked = target.value; return; }
-        // Ein- und Ausblenden am Ort: ein Neuzeichnen naehme dem Haken oder
-        // der Auswahl den Fokus.
-        if (target.dataset.take !== undefined) {
-          const details = view?.querySelector<HTMLElement>(`[data-details="${target.dataset.take}"]`);
-          if (details) details.hidden = !target.checked;
-        } else if (target.dataset.target !== undefined) {
-          const group = view?.querySelector<HTMLElement>(`[data-new-name="${target.dataset.target}"]`);
-          if (group) group.hidden = target.value !== 'new';
-        }
-        readChoices();
-      });
+      view?.addEventListener('change', (event) => onViewChange(event, view, s));
       paint();
     },
     onClose() {
@@ -628,6 +745,7 @@ export function openBankConnect({ flowId = null, error = null }: OpenOptions = {
       const id = openFlowId;
       openFlowId = null;
       if (id) api.delete(`/budget/bank/flows/${id}`).catch(() => {});
+      if (renewedChanged) reloadAfterRenewal();
     },
   });
 
@@ -648,4 +766,23 @@ export function resumeBankFlow(search: string, readOnly: boolean): boolean {
   if (readOnly) return false;
   openBankConnect({ flowId, error: flowId ? null : error });
   return true;
+}
+
+/**
+ * "Freigabe erneuern" (FA-023): legt den Erneuerungsvorgang der eigenen
+ * Verbindung an und leitet zur Sparkasse weiter. Der Ruecksprung landet in
+ * resumeBankFlow() und zeigt die wieder freigegebenen Konten. Gibt true
+ * zurueck, wenn weitergeleitet wird; sonst steht ein Satz als Meldung da.
+ */
+export async function startRenewal(connectionId: number): Promise<boolean> {
+  try {
+    const res = await api.post('/budget/bank/flows', { kind: 'renew', connection_id: connectionId });
+    const target = safeRedirect(res.data?.redirect_to);
+    if (!target) throw new Error('no redirect');
+    bankNavigation.go(target);
+    return true;
+  } catch (err) {
+    showToast(bankFlowError(err), 'danger');
+    return false;
+  }
 }

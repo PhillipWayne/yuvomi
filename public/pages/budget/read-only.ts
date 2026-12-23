@@ -36,6 +36,7 @@ export const READ_SAFE_ACTIONS = new Set(['loan-filter', 'toggle-planned', 'togg
 // der Kategorie-Verwalter sind einzeln verdrahtet, nicht ueber einen Verteiler.
 export const WRITE_HOOKS = [
   '[data-edit]', '#budget-add-account-empty', '#budget-bank-connect', '#budget-bank-sync',
+  '[data-bank-action]',
   '#budget-empty-loan', '#budget-manage-categories', '#empty-cta-budget',
 ].join(', ');
 

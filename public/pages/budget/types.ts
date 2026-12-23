@@ -76,6 +76,34 @@ export interface BudgetBankStatus {
   private_allowed?: boolean;
 }
 
+/** State of a consent or of a linked account (GET /budget/bank/connections, FA-022). */
+export type BankConnectionState = 'active' | 'expiring' | 'expired' | 'revoked' | 'not_granted';
+
+/** A linked bank account of an own connection. */
+export interface BankConnectionAccount {
+  id: number;
+  name: string | null;
+  iban_last4: string | null;
+  budget_account_id: number;
+  budget_account_name: string;
+  visibility: string;
+  state: BankConnectionState;
+  last_sync_at: string | null;
+  oldest_booking_date: string | null;
+  imported_count: number;
+  bank_balance: number | null;
+  balance_difference: number | null;
+}
+
+/** An own connection with its accounts (GET /budget/bank/connections). */
+export interface BankConnection {
+  id: number;
+  institution: string;
+  valid_until_date: string;
+  state: Exclude<BankConnectionState, 'not_granted'>;
+  accounts: BankConnectionAccount[];
+}
+
 /** One installment of a loan. */
 export interface LoanPayment {
   id: number;
@@ -137,6 +165,9 @@ export interface BudgetPageState {
   accounts: BudgetAccount[];
   /** null until GET /budget/bank/status answered, or when it failed: then nothing about banks is offered. */
   bankStatus: BudgetBankStatus | null;
+  /** The own connections (B14, FA-022); null until loaded or when loading failed (see bankConnectionsFailed). */
+  bankConnections: BankConnection[] | null;
+  bankConnectionsFailed: boolean;
   netWorth: number;
   netWorthInfo: { approx: boolean; ratesAt: string | null; byCurrency: any[] };
   accountFilterId: number | null;
