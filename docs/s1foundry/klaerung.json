@@ -1,0 +1,98 @@
+{
+  "points": [
+    {
+      "topic": "Ziele und Abgrenzung",
+      "question": "Auf welchem Weg sollen die Umsätze vom Sparkassen-Konto in Yuvomi ankommen? Hinweis: Eine direkte Verbindung zur Bank läuft bei einem selbst betriebenen Yuvomi über einen zugelassenen Vermittlungsdienst, bei dem sich jeder Haushalt selbst anmelden und die Freigabe regelmäßig (etwa alle drei bis sechs Monate) in der Sparkassen-App erneuern muss.",
+      "why": "Yuvomis eigene Leitlinien (docs/SCOPE.md) schließen eine direkte Bankverbindung bisher aus und sehen nur das Einlesen der Umsatzdatei aus dem Online-Banking vor; die Entscheidung bestimmt Umfang, laufenden Aufwand für die Haushalte und den Aufbau des ganzen Vorhabens.",
+      "options": [
+        "Direkte Verbindung: Umsätze kommen automatisch, jeder Haushalt meldet sich dafür selbst bei einem Vermittlungsdienst an",
+        "Nur Datei: Nutzer laden die Umsatzdatei aus dem Sparkassen-Online-Banking herunter und in Yuvomi hoch",
+        "Beides: Datei-Import für alle, direkte Verbindung zusätzlich für Haushalte, die sie einrichten möchten"
+      ]
+    },
+    {
+      "topic": "Ziele und Abgrenzung",
+      "question": "Soll die Funktion ausschließlich für Konten der Sparkasse gebaut werden, oder sollen auch Konten anderer Banken angebunden werden können?",
+      "why": "Davon hängt ab, ob nur die Eigenheiten der Sparkasse berücksichtigt werden oder ob die Lösung von Anfang an bankunabhängig angelegt sein muss.",
+      "options": [
+        "Nur Sparkasse",
+        "Sparkasse zuerst, andere deutsche Banken sollen später ohne großen Umbau dazukommen können",
+        "Von Anfang an möglichst alle Banken"
+      ]
+    },
+    {
+      "topic": "Rollen",
+      "question": "Wer im Haushalt darf die übernommenen Umsätze und die Auswertung eines verbundenen Kontos sehen?",
+      "why": "Kontoumsätze sind sehr persönlich, und die Antwort legt fest, welche Sichtbarkeits- und Freigaberegeln für Haushaltsmitglieder gebaut werden müssen.",
+      "options": [
+        "Nur die Person, die das Konto verbunden hat",
+        "Die Person selbst entscheidet pro Konto, ob es privat ist oder mit dem Haushalt geteilt wird",
+        "Alle Erwachsenen bzw. Verwalter des Haushalts",
+        "Alle Haushaltsmitglieder mit Zugriff auf den Budget-Bereich"
+      ]
+    },
+    {
+      "topic": "Funktionen",
+      "question": "Yuvomi hat bereits einen Budget-Bereich mit Konten, Kategorien, Buchungen und Statistiken. Wie sollen die übernommenen Sparkassen-Umsätze dazu stehen?",
+      "why": "Es entscheidet, ob vorhandene Kategorien, Auswertungen und Buchungen mitgenutzt und abgeglichen werden müssen oder ob ein eigener, getrennter Bereich entsteht.",
+      "options": [
+        "Die Umsätze werden zu ganz normalen Buchungen im bestehenden Budget und erscheinen in dessen Auswertungen",
+        "Die Umsätze landen erst in einem Eingangskorb und werden nach Prüfung ins Budget übernommen",
+        "Eigener Bereich mit eigener Auswertung, getrennt vom bestehenden Budget"
+      ]
+    },
+    {
+      "topic": "Funktionen",
+      "question": "Wie sollen die Umsätze den Kategorien (z. B. Lebensmittel, Tanken, Wohnen) zugeordnet werden, damit die Auswertung nach Kategorie funktioniert?",
+      "why": "Eine automatische Zuordnung braucht Regeln oder Händlerlisten, die gepflegt werden müssen, und verändert den Umfang deutlich gegenüber einer Zuordnung von Hand.",
+      "options": [
+        "Von Hand durch die Nutzer",
+        "Nutzer legen eigene Regeln an (z. B. „REWE“ ist immer Lebensmittel), danach geht es automatisch",
+        "Yuvomi schlägt eine Kategorie vor, die Nutzer bestätigen oder ändern",
+        "Die Kategorie wird übernommen, die die Sparkasse selbst mitliefert"
+      ]
+    },
+    {
+      "topic": "Funktionen",
+      "question": "Soll Yuvomi über den Überblick „was, wo, wie viel“ hinaus noch etwas mit den Umsätzen tun?",
+      "why": "Damit wird festgelegt, was zum Lieferumfang gehört und was ausdrücklich nicht; Überweisungen auslösen ist in jedem Fall ausgeschlossen, sofern Sie nichts anderes sagen.",
+      "options": [
+        "Nein, nur ansehen und auswerten",
+        "Zusätzlich Ausgabengrenzen je Kategorie mit Hinweis bei Überschreitung",
+        "Zusätzlich wiederkehrende Zahlungen (Abos, Verträge) erkennen und mit vorhandenen Abos in Yuvomi abgleichen",
+        "Grenzen und Abo-Erkennung beides"
+      ]
+    },
+    {
+      "topic": "Daten",
+      "question": "Wie weit zurück sollen Umsätze beim ersten Verbinden übernommen werden, und was passiert mit ihnen, wenn ein Nutzer die Verbindung später trennt?",
+      "why": "Das bestimmt, welche Daten wie lange gespeichert werden, und ist für den Datenschutz und das Löschen auf Wunsch wichtig.",
+      "options": [
+        "So weit zurück wie möglich; beim Trennen bleiben die Umsätze erhalten",
+        "So weit zurück wie möglich; beim Trennen werden alle übernommenen Umsätze gelöscht",
+        "Nur ab dem Tag der Verbindung; beim Trennen kann der Nutzer wählen, ob die Umsätze bleiben oder gelöscht werden"
+      ]
+    },
+    {
+      "topic": "Schnittstellen",
+      "question": "Wie aktuell müssen die Umsätze in Yuvomi sein?",
+      "why": "Die gewünschte Aktualität bestimmt, ob Yuvomi selbstständig regelmäßig abholen muss oder ob ein Abruf auf Knopfdruck genügt.",
+      "options": [
+        "Abruf nur, wenn der Nutzer ihn anstößt",
+        "Automatisch einmal am Tag",
+        "Automatisch mehrmals am Tag"
+      ]
+    },
+    {
+      "topic": "Qualität und Betrieb",
+      "question": "Gibt es einen Termin, bis zu dem die Sparkassen-Integration nutzbar sein soll, und einen Kostenrahmen für das Vorhaben?",
+      "why": "Termin und Budget bestimmen, welcher Umfang für die erste Ausbaustufe realistisch ist und was auf später verschoben wird.",
+      "options": [
+        "Fester Termin und fester Kostenrahmen (bitte im Freitext nennen)",
+        "Nur ein fester Termin, Kosten sind zweitrangig",
+        "Kein fester Termin, Kostenrahmen ist wichtig",
+        "Weder fester Termin noch fester Kostenrahmen"
+      ]
+    }
+  ]
+}
