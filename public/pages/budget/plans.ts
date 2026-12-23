@@ -21,6 +21,12 @@ import { isNavModuleReadOnly } from '/permissions.ts';
 import { reloadAfterSave } from '/utils/reload-after-save.ts';
 import { showToast } from '/utils/toast-show.ts';
 import { optionalAttr } from './attrs.ts';
+import { consentNoticesMarkup, limitNoticesMarkup, loadNotices, visibleLimitNotices, wireNotices } from './views/bank-notices.ts';
+import type { NoticesData } from './views/bank-notices.ts';
+import { loadPersonalLimits, personalLimitsMarkup, personalLimitsOffered, wirePersonalLimits } from './views/personal-limits.ts';
+import type { PersonalLimitsData } from './views/personal-limits.ts';
+import { startRenewal } from './dialogs/bank-connect.ts';
+import { errorSentence } from '/utils/friendly-error.ts';
 
 interface BudgetCategoryOption {
   key: string;
@@ -66,6 +72,8 @@ interface PlansCtx {
   expenseCategories: BudgetCategoryOption[];
   categoryColor?: (category: string) => string | null;
   categoryTexture?: (category: string) => string | null;
+  /** Bank-Anbindung eingerichtet (GET /budget/bank/status): erst dann gibt es Hinweise und Grenzen. */
+  bankAvailable?: boolean;
 }
 
 interface PlansView {
@@ -74,9 +82,12 @@ interface PlansView {
   error: unknown;
   ctx: PlansCtx | null;
   root: Element;
+  notices: NoticesData | null;
+  limits: PersonalLimitsData | null;
+  limitsFailure: string | null;
 }
 
-const view: PlansView = { month: '', data: null, error: false, ctx: null, root: null as unknown as Element };
+const view: PlansView = { month: '', data: null, error: false, ctx: null, root: null as unknown as Element, notices: null, limits: null, limitsFailure: null };
 
 /**
  * Darf dieser Nutzer Budgets setzen? (#1265 P7)
@@ -113,6 +124,7 @@ async function load(): Promise<void> {
     const res = await api.get(`/budget/plans?month=${view.month}${scope}`);
     view.data = res.data;
     view.error = false;
+    await loadLimitState();
   } catch (err) {
     console.error('[Budget] plans load error:', err);
     view.data = null;
@@ -121,6 +133,39 @@ async function load(): Promise<void> {
     view.error = err;
   }
   renderBody(body);
+}
+
+/**
+ * Hinweise und persönliche Grenzen (B14): nur mit Bank-Anbindung, die Grenzen
+ * nur bei getrennten Budgets mit Schreibrecht (FA-020). Ein Fehler hier lässt
+ * den Plan stehen.
+ */
+async function loadLimitState(): Promise<void> {
+  view.notices = null;
+  view.limits = null;
+  view.limitsFailure = null;
+  if (!view.ctx?.bankAvailable) return;
+  view.notices = await loadNotices();
+  if (!limitsOffered()) return;
+  try {
+    view.limits = await loadPersonalLimits();
+  } catch (err) {
+    console.error('[Budget] personal limits load error:', err);
+    view.limitsFailure = errorSentence(err, 'budget.limits.loadFailed');
+  }
+}
+
+function limitsOffered(): boolean {
+  return personalLimitsOffered({ budgetMode: view.ctx?.budgetMode ?? 'shared', readOnly: readOnly(), bankAvailable: view.ctx?.bankAvailable === true });
+}
+
+function noticeTools() {
+  return { categoryLabel: (c: string) => view.ctx!.categoryLabel(c), formatAmount: fmt };
+}
+
+function limitTools() {
+  const ctx = view.ctx!;
+  return { currency: ctx.currency, formatAmount: fmt, categoryLabel: (c: string) => ctx.categoryLabel(c), expenseCategories: ctx.expenseCategories || [] };
 }
 
 function renderShell(): void {
@@ -167,6 +212,8 @@ function renderBody(body: HTMLElement): void {
           Karte vor dem ersten Kategorie-Budget. Ein gesetztes Ziel ist Zustand
           und steht vorn; die Aufforderung steht hinter den Kategorien. Breit
           setzt das Raster sie ohnehin in die Seitenspalte (`dense`). */ nothing}
+    ${consentNoticesMarkup(view.notices, { readOnly: readOnly() })}
+    ${d.isCurrentMonth ? limitNoticesMarkup(visibleLimitNotices(view.notices, 'household'), noticeTools()) : nothing}
     ${d.savings ? renderSavingsCard(d.savings) : nothing}
     <div class="budget-plan__section">
       <!-- KEIN ZWEITES „+ BUDGET FESTLEGEN" IM KOERPER (Re-Critique
@@ -179,7 +226,14 @@ function renderBody(body: HTMLElement): void {
       <div id="budget-plan-rows" class="row-carrier">${renderRows(d.plans)}</div>
     </div>
     ${d.savings ? nothing : renderSavingsCard(d.savings)}
+    ${limitsOffered() && d.isCurrentMonth
+      ? personalLimitsMarkup(view.limits, limitTools(), visibleLimitNotices(view.notices, 'personal'), view.limitsFailure)
+      : nothing}
   `);
+  wireNotices(body, () => renderBody(body), (id) => { startRenewal(id); });
+  if (limitsOffered() && d.isCurrentMonth) {
+    wirePersonalLimits(body, { tools: limitTools(), current: view.limits, onChange: async () => { await reloadAfterSave(() => load()); } });
+  }
   wire(body);
 }
 
@@ -470,4 +524,4 @@ async function deletePlan(category: string): Promise<void> {
  * Messflaeche fuer die Nur-lesen-Regel (#1265 P7): die drei Renderer sind reine
  * Funktionen ueber `view`, das der Test mit `ctx` fuellt.
  */
-export const __test: Record<string, any> = { readOnly, renderSavingsCard, renderRows, view, openAddPlan, openPlanEditor, toneForRatio };
+export const __test: Record<string, any> = { readOnly, limitsOffered, loadLimitState, renderSavingsCard, renderRows, view, openAddPlan, openPlanEditor, toneForRatio };

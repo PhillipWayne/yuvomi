@@ -1,0 +1,14 @@
+{
+  "points": [
+    {
+      "topic": "Qualität und Betrieb",
+      "question": "Sie haben den 25.12.2026 als festen Termin genannt. Das ist in zwei Tagen und fällt auf die Feiertage. Bis dahin lässt sich nicht alles bauen und prüfen, was Sie sich wünschen: Bankverbindung über den Vermittlungsdienst, private und geteilte Konten, eigene Regeln für Kategorien, automatischer Abgleich mit vorhandenen Buchungen und Ausgabengrenzen. Was soll mit dem Termin geschehen?",
+      "why": "Davon hängt ab, ob das Lastenheft den vollen Umfang beschreibt oder eine kleine erste Ausbaustufe für den Termin und den Rest für später.",
+      "options": [
+        "Der Termin bleibt; bis dahin genügt eine erste Stufe: Konto verbinden, Umsätze abrufen und als Buchungen im Budget sehen, alles Weitere später",
+        "Der Termin kann sich verschieben; es soll der volle Umfang auf einmal kommen",
+        "Der Termin war ein Versehen; wir nennen ein anderes Datum"
+      ]
+    }
+  ]
+}

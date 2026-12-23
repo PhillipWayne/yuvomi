@@ -9,6 +9,7 @@ documents are in English; where one is in German, the entry says so.
 | Document | What you find there |
 |---|---|
 | [Installation](installation.md) | Every way to install, HTTPS, backups, updates, troubleshooting |
+| [Bank connection](bankverbindung.md) | Connect Sparkasse accounts to the budget: registration at Enable Banking, connecting, fetching, rules, limits, renewing, disconnecting |
 | [Passkeys](passkeys.md) | Sign in with a fingerprint, a face or a security key |
 | [Notification webhooks](notification-webhooks.md) | Send reminders to your own HTTP endpoint |
 | [Immich screensaver](immich-screensaver.md) | Show photos from Immich on an idle display |

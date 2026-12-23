@@ -1462,3 +1462,51 @@ design would build on.
 
 A credible design for end-to-end encrypted hosting, with search and reminders solved, discussed
 in a thread of its own. Not a request for a hosted plan, however often it comes.
+
+---
+
+## 23. A bank connection is built in, optional, and goes through one aggregator
+
+**A bank connection is part of the budget, not a module beside it. It stays off until a household's
+administrator enters the access, each member connects their own accounts, and it reaches banks only
+through one licensed aggregator, Enable Banking. Each household registers its own application there.
+Nothing ships with credentials, and bank sign-in never happens inside Yuvomi.**
+
+[SCOPE.md](SCOPE.md) used to rule this out in its first section: a bank connection needs a licence
+that assumes one company, and the core would collect one integration per region. This entry replaces
+that answer for this repository. The licence question is answered by the aggregator's free personal
+mode, which runs under its licence against accounts each household links itself. The region question
+is answered by keeping the aggregator behind one adapter and the bank list in one file. The reason
+for building it into the budget rather than next to it is that rules, matching, limits, statistics and
+the protection of private accounts reach deep into the budget's own reads. A sidecar cannot enforce
+those visibility rules on those reads (NFA-011), so it could not keep them.
+
+### How to sort the next case
+
+1. **Another German bank that the same aggregator offers?** Add it to the institution list
+   (`server/services/bank/institutions.ts`). Rules, matching, limits, statistics, visibility and
+   storage do not change.
+2. **Another aggregator, or a provider for another region?** Write a new adapter behind the
+   `BankProvider` interface (`server/services/bank/providers/types.ts`). A second provider in the core
+   needs its own entry here first, because that is the cost this entry accepts.
+3. **A request to type a bank login, PIN or TAN into Yuvomi?** No. Sign-in happens at the bank only.
+4. **Fetching on a timer or in the background?** No. Transactions are fetched when a person asks for
+   it. A timer needs a thread first.
+5. **Sending bank data to anyone other than the aggregator?** No. The only outgoing connection is the
+   aggregator's API, and no telemetry is sent.
+
+### Where the rule lives
+
+- `server/services/bank/` holds the code. `providers/enablebanking.ts` is the only file that knows
+  the service's API, and `test/fake-enablebanking.js` stands in for it in the tests.
+- Routes `server/routes/budget/bank.js`, `bank-rules.js` and `limits.js`. Access, connecting and
+  renewing require a browser session (`403 bank_session_required` for API tokens); the callback
+  accepts only a flow started by the same person in the same session.
+- Suites `test:bank-*` in `package.json`, and the open point OP-02 in `docs/s1foundry/lastenheft.md`
+  with its answer in `docs/s1foundry/pflichtenheft.md`.
+
+### What would reopen it
+
+- The aggregator ends its free personal mode, so that households would need a paid contract or a
+  company would have to hold the licence.
+- A decision to hold bank access on a server that is not the household's own (see entry 22).

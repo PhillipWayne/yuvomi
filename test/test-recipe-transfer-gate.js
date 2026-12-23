@@ -230,6 +230,7 @@ test('READ_LEVEL_WRITES: jeder Eintrag mit Methodenliste nennt genau die Methode
   const routers = {
     recipes: { router: (await import('../server/routes/recipes.js')).default, prefix: '/recipes' },
     documents: { router: (await import('../server/routes/paperless-live-settings.js')).default, prefix: '/documents/dms/paperless' },
+    budget: { router: (await import('../server/routes/budget/limits.js')).default, prefix: '/budget' },
   };
   const mitMethoden = READ_LEVEL_WRITES.filter((e) => e.methods !== null);
   assert.ok(mitMethoden.length > 0, 'Gegenprobe: es gibt Eintraege mit Methodenliste');

@@ -204,6 +204,14 @@ export default {
       to: { path: '^server/services/notification-providers/(gotify|ntfy|webhook|email)\\.[jt]s$' },
     },
     {
+      name: 'bank-provider-only-in-bank-services',
+      comment: 'The adapter of the bank-data service (B1, server/services/bank/providers/) is the only code that '
+        + 'knows its API; only the bank services next to it may import it (Pflichtenheft B1, NFA-025).',
+      severity: 'error',
+      from: { pathNot: '^server/services/bank/' },
+      to: { path: '^server/services/bank/providers/' },
+    },
+    {
       name: 'web-push-only-in-push-service',
       comment: 'The web-push package is called in one place, which checks isActiveAccount first.',
       severity: 'error',
