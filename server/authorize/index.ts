@@ -96,6 +96,8 @@ export {
 } from './rows/documents.ts';
 export {
   BUDGET_MASKED_CATEGORY,
+  BUDGET_UNASSIGNED_CATEGORY,
+  BUDGET_NONE_CATEGORY,
   BUDGET_OBJECT_VISIBILITY_VALUES,
   BUDGET_VISIBILITY_VALUES,
   budgetDetailsHiddenWhere,

@@ -69,6 +69,14 @@ export const BUDGET_OBJECT_VISIBILITY_VALUES = ['private', 'shared'];
 export const BUDGET_MASKED_CATEGORY = '__private__';
 
 /**
+ * Weitere reservierte Kategorieschlüssel der Bankanbindung (TE-005):
+ * '__unassigned__' sammelt Umsätze ohne Kategorie, '__none__' steht für
+ * "keine Kategorie" in Filtern und Grenzen. Beide sind keine echten Kategorien.
+ */
+export const BUDGET_UNASSIGNED_CATEGORY = '__unassigned__';
+export const BUDGET_NONE_CATEGORY = '__none__';
+
+/**
  * Liest den Haushalts-Budget-Modus aus sync_config. DB wird injiziert, damit
  * dieses Modul DB-frei/testbar bleibt und alle Call-Sites (budget.js,
  * subscriptions.js, dashboard.js) denselben Wert ohne Drift nutzen (#476/#505).
