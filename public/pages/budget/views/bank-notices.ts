@@ -104,7 +104,7 @@ function consentName(notice: ConsentNotice): string {
 /** "Freigabe für ‚Konto‘ läuft am … ab" bzw. abgelaufen/widerrufen. */
 function consentNoticeText(notice: ConsentNotice): string {
   const key = notice.state === 'expiring' ? 'consentExpiring' : notice.state === 'expired' ? 'consentExpired' : 'consentRevoked';
-  return t(`budget.limits.${key}`, { account: consentName(notice), date: dateText(notice.valid_until_date) });
+  return t(`budget.limits.${key}`, { account: consentName(notice), date: dateText(notice.valid_until_date, { year: true }) });
 }
 
 /** Die Hinweise einer Art als Liste; `dismissable` zeigt "Ausblenden" je Hinweis. */

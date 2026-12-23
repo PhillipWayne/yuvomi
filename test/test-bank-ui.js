@@ -1169,6 +1169,14 @@ test('Grenzen: je Kategorie Stand, Rest oder Überschreitung, Bearbeiten und „
   assert.doesNotMatch(failed, /limit-add|data-limits-empty/);
 });
 
+/** Datum und Tag.Monat. in der deutschen Form (die Test-Weiche kennt sonst nur ISO). */
+function withGermanDates(/** @type {() => any} */ run) {
+  const german = (/** @type {string} */ key) => key.split('-').reverse().join('.');
+  g.__formatDate = german;
+  g.__formatDayMonth = (/** @type {string} */ key) => `${german(key).slice(0, 6)}`;
+  try { return run(); } finally { delete g.__formatDate; delete g.__formatDayMonth; }
+}
+
 test('Hinweis „Kategorie: Stand von Grenze, Betrag überschritten“ mit „Ausblenden“; Ablaufhinweis mit „Freigabe erneuern“ (FA-019, FA-022)', () => {
   const data = { month: '2026-10', limits: [overrun(), overrun({ kind: 'personal', category: 'rent', limit: 50, spent: 70, over_by: 20 })], consents: [expiring()] };
   const house = markupOf(notices.limitNoticesMarkup(notices.visibleLimitNotices(data, 'household'), NOTICE_TOOLS));
@@ -1182,6 +1190,13 @@ test('Hinweis „Kategorie: Stand von Grenze, Betrag überschritten“ mit „Au
   const consent = markupOf(notices.consentNoticesMarkup(data, { readOnly: false }));
   assert.match(consent, /budget\.limits\.consentExpiring\{"account":"Giro","date":"[^"]+"\}/);
   assert.match(consent, /data-bank-action="renew" data-bank-id="7"/);
+  // FA-022: das Jahr steht immer im Datum, auch wenn es im laufenden Jahr liegt.
+  const year = new Date().getFullYear();
+  withGermanDates(() => {
+    const sameYear = { month: `${year}-03`, limits: [], consents: [expiring({ valid_until_date: `${year}-03-20` })] };
+    assert.match(markupOf(notices.consentNoticesMarkup(sameYear, { readOnly: false })), new RegExp(`"date":"20\\.03\\.${year}"`));
+    assert.match(markupOf(notices.consentNoticesMarkup({ ...sameYear, consents: [expiring({ state: 'expired', valid_until_date: `${year}-03-20` })] }, { readOnly: false })), new RegExp(`"date":"20\\.03\\.${year}"`));
+  });
   assert.doesNotMatch(markupOf(notices.consentNoticesMarkup(data, { readOnly: true })), /data-bank-action/, 'ohne Schreibrecht kein Erneuern');
   const states = markupOf(notices.consentNoticesMarkup({ ...data, consents: [expiring({ state: 'expired' }), expiring({ state: 'revoked', accounts: [] })] }, { readOnly: false }));
   assert.match(states, /consentExpired/);
@@ -1197,6 +1212,12 @@ test('Monatsübersicht zeigt den Ablaufhinweis mit „Freigabe erneuern“ (FA-0
   };
   const shown = overview(AVAILABLE);
   assert.match(shown, /budget\.limits\.consentExpiring\{"account":"Giro"/);
+  const thisYear = new Date().getFullYear();
+  setPermissions({ modules: { budget: 'write' } });
+  try {
+    const sameYear = withGermanDates(() => withBudgetState({ bankStatus: AVAILABLE }, () => budgetDoor.overviewConsentNotices({ ...data, consents: [expiring({ valid_until_date: `${thisYear}-03-20` })] })));
+    assert.match(sameYear, new RegExp(`"date":"20\\.03\\.${thisYear}"`), 'die Übersicht zeigt das Jahr auch im laufenden Jahr');
+  } finally { clearPermissions(); }
   assert.match(shown, /data-bank-action="renew" data-bank-id="7"/);
   assert.equal((shown.match(/data-notice-connection="7"/g) ?? []).length, 1, 'ein Hinweis je Freigabe');
   assert.doesNotMatch(overview(AVAILABLE, 'read'), /data-bank-action/, 'ohne Schreibrecht keine Schaltfläche');
