@@ -1189,6 +1189,25 @@ test('Hinweis „Kategorie: Stand von Grenze, Betrag überschritten“ mit „Au
   assert.equal(markupOf(notices.consentNoticesMarkup({ ...data, consents: [] }, { readOnly: false })).includes('budget-notice'), false);
 });
 
+test('Monatsübersicht zeigt den Ablaufhinweis mit „Freigabe erneuern“ (FA-022, AF-7)', () => {
+  const data = { month: '2026-10', limits: [], consents: [expiring({ valid_until_date: '2027-03-20' })] };
+  const overview = (/** @type {any} */ status, access = 'write') => {
+    setPermissions({ modules: { budget: access } });
+    try { return withBudgetState({ bankStatus: status }, () => budgetDoor.overviewConsentNotices(data)); } finally { clearPermissions(); }
+  };
+  const shown = overview(AVAILABLE);
+  assert.match(shown, /budget\.limits\.consentExpiring\{"account":"Giro"/);
+  assert.match(shown, /data-bank-action="renew" data-bank-id="7"/);
+  assert.equal((shown.match(/data-notice-connection="7"/g) ?? []).length, 1, 'ein Hinweis je Freigabe');
+  assert.doesNotMatch(overview(AVAILABLE, 'read'), /data-bank-action/, 'ohne Schreibrecht keine Schaltfläche');
+  assert.match(overview(AVAILABLE, 'read'), /budget-notice--consent/, 'der Hinweis bleibt');
+  assert.equal(overview(null).includes('budget-notice'), false, 'ohne Bank-Anbindung nichts');
+  assert.equal(overview({ ...AVAILABLE, available: false }).includes('budget-notice'), false);
+  const src = read('../public/pages/budget/views/body.ts');
+  assert.match(src, /loadNotices\(\)/);
+  assert.match(src, /wireNotices\(slot[\s\S]*startRenewal/);
+});
+
 test('ein ausgeblendeter Hinweis erscheint im selben Monat nicht wieder (FA-021)', async () => {
   /** @type {Array<[string, unknown]>} */
   const posts = [];

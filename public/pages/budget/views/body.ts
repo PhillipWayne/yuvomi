@@ -40,7 +40,35 @@ import { openStatsEntries } from '../dialogs/stats-entries.ts';
 import { openCategoryManager } from '../dialogs/category-manager.ts';
 import { renderAccountsPage, wireAccountsPage } from './accounts.ts';
 import { renderLoansPage, wireLoansPage } from './loans.ts';
+import { consentNoticesMarkup, loadNotices, wireNotices } from './bank-notices.ts';
+import type { NoticesData } from './bank-notices.ts';
+import { startRenewal } from '../dialogs/bank-connect.ts';
 import { updateLabel, syncCurrentButton, syncStatsRange } from '../shell/nav.ts';
+
+/**
+ * Ablaufhinweis der Freigabe in der Monatsübersicht (FA-022, AF-7): nur mit
+ * Bank-Anbindung; "Freigabe erneuern" nur mit Schreibrecht. Der Plan-Tab
+ * zeichnet seinen eigenen Hinweis, beide Tabs stehen nie zugleich da.
+ */
+export function overviewConsentNotices(data: NoticesData | null): Markup {
+  if (state.bankStatus?.available !== true) return nothing;
+  return consentNoticesMarkup(data, { readOnly: readOnly() });
+}
+
+let overviewNotices: NoticesData | null = null;
+
+/** Lädt die Hinweise nach dem Zeichnen und füllt den Platz in der Monatsübersicht. */
+function fillOverviewNotices(body: Element) {
+  const load = state.bankStatus ? Promise.resolve() : loadBankStatus();
+  load.then(async () => {
+    if (state.bankStatus?.available !== true) return;
+    overviewNotices = await loadNotices();
+    const slot = body.querySelector<HTMLElement>('#budget-overview-notices');
+    if (state.activeTab !== 'budget' || !slot?.isConnected) return;
+    setHtml(slot, overviewConsentNotices(overviewNotices));
+    wireNotices(slot, () => {}, (id) => { startRenewal(id); });
+  }).catch((err) => console.error('[Budget] notices render error:', err));
+}
 
 export function renderBody() {
   const body = budgetMod._container!.querySelector('#budget-body');
@@ -157,6 +185,7 @@ export function renderBody() {
          Buchungen als Hauptinhalt, rechts Bilanz und Kategorien, sticky. Die
          Seitenleiste steht im Markup VORN, damit Lese- und Tab-Reihenfolge
          einspaltig dieselbe bleibt (Bilanz, Kategorien, Buchungen). -->
+    <div id="budget-overview-notices">${overviewConsentNotices(overviewNotices)}</div>
     <div class="budget-overview">
     ${monthEmpty ? nothing : html`<div class="budget-overview__aside">
     ${balanceGlance(s, { expensesOnly, forecast, balanceTone })}
@@ -263,6 +292,8 @@ export function renderBody() {
   `);
 
   wireOverview(body);
+  wireNotices(body, () => {}, (id) => { startRenewal(id); });
+  fillOverviewNotices(body);
 }
 
 /** Die Reiter neben der Monatsuebersicht: jeder zeichnet sein eigenes Panel. */
