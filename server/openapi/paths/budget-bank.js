@@ -359,6 +359,94 @@ function bankConnectionPaths() {
   };
 }
 
+const LIMIT_CATEGORY = { name: 'category', in: 'path', required: true, description: 'Key of an expense category.', schema: { type: 'string', maxLength: 200 } };
+const PERSONAL_MODE_REASON = 'Only with separate budgets: with a shared budget personal limits are not offered, `409` `budget_limit_personal_mode_required`.';
+const LIMIT_WRITE_RIGHT = 'Only the own limits; nobody else, administrators included, sees or changes them. Needs write access to the budget: `403` `module_read_only`, `module_access_denied` or, for an API token without `budget:write`, `bank_write_required`.';
+const LIMIT_NOTICE_FIELDS = '`{ kind: household|personal, category, month, limit, spent, over_by }`';
+
+/** Personal limits and notices (B10): FA-019, FA-020, FA-021, FA-022. */
+function budgetLimitPaths() {
+  return {
+    '/api/v1/budget/limits/personal': {
+      get: op({
+        tag: 'Budget',
+        summary: 'The own personal spending limits with their state in the current month',
+        description: `\`data: { month, limits: [{ category, amount, spent, remaining, ratio, over, dismissed }] }\`. \`spent\` sums the expenses of the current month (time zone of the household) on the caller's own private linked bank accounts; bookings on shared accounts and bookings of other people do not count. \`dismissed\` says the caller hid the notice of this limit for the month. ${PERSONAL_MODE_REASON} ${LIMIT_WRITE_RIGHT}`,
+        responses: {
+          200: ok('`data: { month, limits }`'),
+          401: UNAUTHORIZED,
+          403: apiError('No write access to the budget (`module_read_only`, `module_access_denied`, `bank_write_required`).'),
+          409: apiError('`budget_limit_personal_mode_required`.'),
+          500: SERVER_ERROR,
+        },
+      }),
+    },
+    '/api/v1/budget/limits/personal/{category}': {
+      put: op({
+        tag: 'Budget',
+        summary: 'Set an own personal limit for an expense category',
+        stateChanging: true,
+        description: `Body \`{ amount }\` in euros, greater than 0, rounded to cents; one limit per person and category, a second PUT replaces it. \`data: { category, amount }\`. Not an expense category: \`400\` \`budget_limit_category_invalid\` with \`params.field\` \`category\`; amount not greater than 0: \`400\` \`budget_limit_amount_invalid\` with \`params.field\` \`amount\`. ${PERSONAL_MODE_REASON} ${LIMIT_WRITE_RIGHT}`,
+        params: [LIMIT_CATEGORY],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['amount'], properties: { amount: { type: 'number', description: 'Monthly limit in euros, greater than 0.' } } } } } },
+        responses: {
+          200: ok('`data: { category, amount }`'),
+          400: apiError('`budget_limit_category_invalid`, `budget_limit_amount_invalid`, or a body outside the schema.'),
+          401: UNAUTHORIZED,
+          403: apiError('No write access to the budget.'),
+          409: apiError('`budget_limit_personal_mode_required`.'),
+          500: SERVER_ERROR,
+        },
+      }),
+      delete: op({
+        tag: 'Budget',
+        summary: 'Delete an own personal limit',
+        stateChanging: true,
+        description: `\`data: { deleted: true }\`. No own limit for the category: \`404\` \`budget_limit_not_found\`. ${PERSONAL_MODE_REASON} ${LIMIT_WRITE_RIGHT}`,
+        params: [LIMIT_CATEGORY],
+        responses: {
+          200: ok('`data: { deleted: true }`'),
+          401: UNAUTHORIZED,
+          403: apiError('No write access to the budget.'),
+          404: apiError('`budget_limit_not_found`.'),
+          409: apiError('`budget_limit_personal_mode_required`.'),
+          500: SERVER_ERROR,
+        },
+      }),
+    },
+    '/api/v1/budget/limits/notices': {
+      get: op({
+        tag: 'Budget',
+        summary: 'The notices of the caller: exceeded limits and consents that run out',
+        description: `\`data: { month, limits: [${LIMIT_NOTICE_FIELDS}], consents: [{ kind: consent, connection_id, institution, state: expiring|expired|revoked, valid_until_date, accounts: [{ id, name }] }] }\`, computed when read, never stored. \`household\`: a category of the monthly plan whose expenses in the current month (time zone of the household) exceed the planned amount, one per category, with the caller's own state - with separate budgets the shared bookings of all plus the caller's own private ones, never another person's private bookings. \`personal\`: an own personal limit exceeded by the expenses on the own private linked accounts (separate budgets only). Notices the caller hid for the month are left out. \`consents\`: the caller's own connections whose consent ends within 7 days, has ended or was revoked; \`valid_until_date\` is its last day. Read access to the budget is enough.`,
+        responses: {
+          200: ok('`data: { month, limits, consents }`'),
+          401: UNAUTHORIZED,
+          403: apiError('No access to the budget (`module_access_denied`).'),
+          500: SERVER_ERROR,
+        },
+      }),
+    },
+    '/api/v1/budget/limits/notices/dismiss': {
+      post: op({
+        tag: 'Budget',
+        summary: 'Hide a limit notice for the caller in the current month',
+        stateChanging: true,
+        description: 'Body `{ kind: household|personal, category }`. Hides the notice only for the caller and only in the current month (time zone of the household); other people keep seeing their own notice, and next month the check starts again. Stored hidden notices of earlier months are deleted in the same step. `data: { kind, category, month }`. Another kind: `400` `budget_notice_kind_invalid` (`params.field` `kind`); not an expense category: `400` `budget_notice_category_invalid` (`params.field` `category`); `personal` with a shared budget: `409` `budget_limit_personal_mode_required`. Read access to the budget is enough.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['kind', 'category'], properties: { kind: { type: 'string', description: '`household` or `personal`.' }, category: { type: 'string', maxLength: 200 } } } } } },
+        responses: {
+          200: ok('`data: { kind, category, month }`'),
+          400: apiError('`budget_notice_kind_invalid`, `budget_notice_category_invalid`, or a body outside the schema.'),
+          401: UNAUTHORIZED,
+          403: apiError('No access to the budget (`module_access_denied`).'),
+          409: apiError('`budget_limit_personal_mode_required`.'),
+          500: SERVER_ERROR,
+        },
+      }),
+    },
+  };
+}
+
 export function budgetBankPaths() {
   return {
     '/api/v1/budget/bank/access': {
@@ -438,7 +526,7 @@ export function budgetBankPaths() {
       get: op({
         tag: 'Budget',
         summary: 'Progress and result of a fetch (only the person who started it)',
-        description: '`data: { job_id, status: running|done, started_at, finished_at, accounts: [{ account_id, budget_account_id, name, status: waiting|running|done|error, created, matched, unassigned, from, to, balance_gap, error: { reason, retryAfter? } | null }], summary }`. `balance_gap` is the bank balance minus the balance in Yuvomi after the import (FA-004), null without a bank balance or when the starting balance was just set from it. Per account `error.reason` is one of `bank_consent_expired`, `bank_account_not_granted`, `bank_service_unreachable`, `bank_access_invalid`, `bank_service_rate_limited` (with `retryAfter` when the service sends one), `bank_institution_unavailable`, `bank_service_error`, `bank_account_missing`, `bank_import_failed`, `bank_restore_in_progress`. Poll about once a second. Jobs live in memory and are gone after a restart.',
+        description: '`data: { job_id, status: running|done, started_at, finished_at, accounts: [{ account_id, budget_account_id, name, status: waiting|running|done|error, created, matched, unassigned, from, to, balance_gap, error: { reason, retryAfter? } | null }], summary, notices }`. `balance_gap` is the bank balance minus the balance in Yuvomi after the import (FA-004), null without a bank balance or when the starting balance was just set from it. `notices` lists, once the job is done, the limit notices of the person who started it with their own state, as `limits` of `GET /limits/notices` (`[{ kind: household|personal, category, month, limit, spent, over_by }]`); hidden notices are left out, and it is empty while the job runs. Per account `error.reason` is one of `bank_consent_expired`, `bank_account_not_granted`, `bank_service_unreachable`, `bank_access_invalid`, `bank_service_rate_limited` (with `retryAfter` when the service sends one), `bank_institution_unavailable`, `bank_service_error`, `bank_account_missing`, `bank_import_failed`, `bank_restore_in_progress`. Poll about once a second. Jobs live in memory and are gone after a restart.',
         params: [{ name: 'jobId', in: 'path', required: true, schema: { type: 'string' } }],
         responses: {
           200: { description: 'Job state in `data`' },
@@ -451,6 +539,7 @@ export function budgetBankPaths() {
     ...bankFlowPaths(),
     ...bankConnectionPaths(),
     ...bankRulePaths(),
+    ...budgetLimitPaths(),
     '/api/v1/budget/bank/status': {
       get: op({
         tag: 'Budget',

@@ -123,8 +123,8 @@ try {
     seedEntries();
     database.prepare('INSERT INTO budget_plans (category, amount) VALUES (?, ?)').run(BUDGET_SAVINGS_KEY, 3000);
     const r = computePlanProgress(database, MONTH, HOUSEHOLD);
-    assert.equal(r.savings.met, false);
-    assert.equal(r.savings.remaining, 650); // 3000 - 2350
+    assert.equal(r.savings?.met, false);
+    assert.equal(r.savings?.remaining, 650); // 3000 - 2350
   });
 
   // ---- Kein Urteil ueber die Vergangenheit (#1005) ---------------------------
@@ -150,15 +150,15 @@ try {
     const before = computePlanProgress(database, PAST_MONTH, HOUSEHOLD).plans.find((p) => p.category === catB);
     database.prepare('UPDATE budget_plans SET amount = ? WHERE category = ?').run(400, catB);
     const after = computePlanProgress(database, PAST_MONTH, HOUSEHOLD).plans.find((p) => p.category === catB);
-    assert.equal(before.over, null);
-    assert.equal(after.over, null, 'kein Urteil, also auch kein rueckwirkend gedrehtes');
+    assert.equal(before?.over, null);
+    assert.equal(after?.over, null, 'kein Urteil, also auch kein rueckwirkend gedrehtes');
   });
 
   await test('vergangener Monat: auch das Sparziel urteilt nicht', () => {
     seedEntries();
     database.prepare('INSERT INTO budget_plans (category, amount) VALUES (?, ?)').run(BUDGET_SAVINGS_KEY, 2000);
-    assert.equal(computePlanProgress(database, MONTH, HOUSEHOLD).savings.met, true);
-    assert.equal(computePlanProgress(database, PAST_MONTH, HOUSEHOLD).savings.met, null);
+    assert.equal(computePlanProgress(database, MONTH, HOUSEHOLD).savings?.met, true);
+    assert.equal(computePlanProgress(database, PAST_MONTH, HOUSEHOLD).savings?.met, null);
   });
 
   // ---- Routen ---------------------------------------------------------------

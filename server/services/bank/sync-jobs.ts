@@ -13,8 +13,12 @@
  *          account in one transaction or not at all.
  *          A consent the service reports as expired sets `revoked_at` of the
  *          connection. Nothing here logs amounts, merchants or references.
+ *          After the last account B10 computes the limit notices of the person
+ *          who started the job, with their own state (FA-021); nobody else reads
+ *          the job, so nobody else sees them.
  * Dependencies: ./access.ts, ./import.ts, ./normalize.ts, ./secret-box.ts,
- *          ./providers/*, utils/db-job.ts. Erasable TS syntax only.
+ *          ./providers/*, ../budget-limits.ts, utils/db-job.ts. Erasable TS
+ *          syntax only.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -27,6 +31,8 @@ import type { ImportDb } from './import.ts';
 import { shiftDay } from './normalize.ts';
 import { openSecret } from './secret-box.ts';
 import { createEnableBankingProvider } from './providers/enablebanking.ts';
+import { limitNotices } from '../budget-limits.ts';
+import type { LimitNotice, LimitsDb } from '../budget-limits.ts';
 import { BankProviderError } from './providers/types.ts';
 import type { BankCredentials, BankProvider } from './providers/types.ts';
 
@@ -70,6 +76,8 @@ type SyncJobView = {
   finished_at: string | null;
   accounts: SyncAccountResult[];
   summary: { created: number; matched: number; unassigned: number; failed: number };
+  /** Limit notices of the starter after the import (FA-021); empty while running. */
+  notices: LimitNotice[];
 };
 
 type Job = {
@@ -78,6 +86,7 @@ type Job = {
   startedAt: number;
   finishedAt: number | null;
   accounts: SyncAccountResult[];
+  notices: LimitNotice[];
 };
 
 /** Why a start was refused; the route turns it into an HTTP answer. */
@@ -181,6 +190,7 @@ function view(job: Job): SyncJobView {
     finished_at: job.finishedAt === null ? null : new Date(job.finishedAt).toISOString(),
     accounts: job.accounts.map((a) => ({ ...a, error: a.error ? { ...a.error } : null })),
     summary: sum,
+    notices: job.notices.map((n) => ({ ...n })),
   };
 }
 
@@ -256,12 +266,25 @@ async function runAccount(db: Db, row: AccountRow, creds: BankCredentials | null
   }
 }
 
+/**
+ * FA-021: the limit notices of the starter, with their own state, for the summary.
+ * A failure here must not turn a finished import into an error.
+ */
+function starterNotices(db: Db, job: Job, opts: StartOptions): void {
+  try {
+    job.notices = limitNotices(db as unknown as LimitsDb, job.userId, opts.now ? { now: opts.now } : {});
+  } catch {
+    log.warn('limit notices for the fetch summary failed', { job: job.id });
+  }
+}
+
 async function runJob(db: Db, job: Job, rows: AccountRow[], opts: StartOptions): Promise<void> {
   try {
     const creds = loadCredentials(db);
     for (let i = 0; i < rows.length; i += 1) {
       await runAccount(db, rows[i], creds, job.accounts[i], opts);
     }
+    starterNotices(db, job, opts);
   } finally {
     job.finishedAt = Date.now();
   }
@@ -296,7 +319,7 @@ export function startSync(db: Db, userId: number, opts: StartOptions = {}): { jo
     if (consentLapsed(db, rows[0], opts.now ?? new Date())) throw new BankSyncStartError(409, 'bank_consent_expired');
   }
   const job: Job = {
-    id: randomUUID(), userId, startedAt: Date.now(), finishedAt: null, accounts: rows.map((r) => emptyResult(r)),
+    id: randomUUID(), userId, startedAt: Date.now(), finishedAt: null, accounts: rows.map((r) => emptyResult(r)), notices: [],
   };
   jobs.set(job.id, job);
   runDbJob((database) => runJob(database as Db, job, rows, opts)).then((outcome) => {
