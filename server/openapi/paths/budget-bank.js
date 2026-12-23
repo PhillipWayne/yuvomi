@@ -73,6 +73,40 @@ export function budgetBankPaths() {
         },
       }),
     },
+    '/api/v1/budget/bank/sync': {
+      post: op({
+        tag: 'Budget',
+        summary: 'Start a fetch of bank transactions (owner only)',
+        stateChanging: true,
+        description: `Fetches only when asked; there is no schedule. Without \`account_id\` all accounts of the caller are fetched, otherwise one. Answers at once with \`202\` and the job id; a running job of the same person is returned instead of a second one. Not the owner: \`403\` \`bank_not_owner\`. One account that cannot be fetched: \`409\` \`bank_consent_expired\` or \`bank_account_not_granted\` (with all accounts the same reasons are the result of that account).`,
+        requestBody: {
+          content: { 'application/json': { schema: { type: 'object', properties: { account_id: { type: 'integer', description: 'Linked account (budget_bank_accounts.id); omit for all own accounts.' } } } } },
+        },
+        responses: {
+          202: { description: '`data: { job_id }`', content: { 'application/json': { schema: { type: 'object', properties: { data: { type: 'object', properties: { job_id: { type: 'string' } } } } } } } },
+          400: apiError('`account_id` is not a positive integer (`bank_account_invalid`).'),
+          401: { $ref: '#/components/responses/Unauthorized' },
+          403: apiError('Not the owner (`bank_not_owner`) or no browser session (`bank_session_required`).'),
+          404: apiError('No such account (`bank_account_not_found`) or no accounts (`bank_no_accounts`).'),
+          409: apiError('`bank_consent_expired` or `bank_account_not_granted`.'),
+          500: { $ref: '#/components/responses/InternalServerError' },
+        },
+      }),
+    },
+    '/api/v1/budget/bank/sync/{jobId}': {
+      get: op({
+        tag: 'Budget',
+        summary: 'Progress and result of a fetch (only the person who started it)',
+        description: '`data: { job_id, status: running|done, started_at, finished_at, accounts: [{ account_id, status: waiting|running|done|error, created, matched, unassigned, from, to, error: { reason, retryAfter? } | null }], summary }`. Poll about once a second. Jobs live in memory and are gone after a restart.',
+        params: [{ name: 'jobId', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          200: { description: 'Job state in `data`' },
+          401: { $ref: '#/components/responses/Unauthorized' },
+          404: apiError('Unknown job, or started by someone else (`bank_sync_not_found`).'),
+          500: { $ref: '#/components/responses/InternalServerError' },
+        },
+      }),
+    },
     '/api/v1/budget/bank/status': {
       get: op({
         tag: 'Budget',

@@ -24,7 +24,7 @@ test.after(() => h.close());
 
 const { runTableSearch } = await import('../server/services/search.js');
 const { BankImportAccountMissingError } = await import('../server/services/bank/import.ts');
-const { accountKeyForIban, normalizeTransactions } = await import('../server/services/bank/normalize.ts');
+const { accountKeyForIban, normalizeTransactions, shiftDay } = await import('../server/services/bank/normalize.ts');
 
 // Jede Prüfung beginnt ohne Regeln; die Regeln einer Prüfung gelten nur dort.
 test.beforeEach(() => { database.prepare('DELETE FROM budget_bank_rules').run(); });
@@ -416,4 +416,197 @@ test('NFA-006: 2.000 Umsätze mit Regeln und Abgleich dauern unter 30 Sekunden',
   assert.equal(result.created + result.matched, 2000);
   assert.ok(result.matched > 0, 'der Abgleich lief mit');
   assert.ok(seconds < 30, `2.000 Umsätze in ${seconds.toFixed(2)} s`);
+});
+
+// ---------------------------------------------------------------------------
+// B8: Abruf auf Knopfdruck (FA-009, FA-025, NFA-008, NFA-023)
+// ---------------------------------------------------------------------------
+
+const { startFakeEnableBanking } = await import('./fake-enablebanking.js');
+const { createEnableBankingProvider } = await import('../server/services/bank/providers/enablebanking.ts');
+const { saveAccess } = await import('../server/services/bank/access.ts');
+const { sealSecret } = await import('../server/services/bank/secret-box.ts');
+const { startSync, waitForSync } = await import('../server/services/bank/sync-jobs.ts');
+const { get } = await import('../server/db.js');
+
+const fake = await startFakeEnableBanking();
+process.env.ENABLEBANKING_API_URL = fake.url;
+test.after(() => fake.close());
+const provider = createEnableBankingProvider({ baseUrl: fake.url });
+await saveAccess(get(), { application_id: fake.applicationId, private_key: fake.privateKeyPem }, OWNER, provider);
+
+/** Ein gebuchter Umsatz im Format des Dienstes. @param {string} ref @param {string} date @param {string} amount */
+const raw = (ref, date, amount) => ({
+  entry_reference: ref, status: 'BOOK', credit_debit_indicator: 'DBIT', transaction_amount: { amount, currency: 'EUR' },
+  booking_date: date, value_date: date, creditor: { name: `Laden ${ref}` }, remittance_information: [`Kauf ${ref}`],
+});
+
+/**
+ * Verbindet wie B5 und legt die verbundenen Konten an.
+ * @param {string[]} keys @param {{ ownerId?: number, validUntil?: string, keep?: boolean }} [opts]
+ */
+async function connect(keys, opts = {}) {
+  if (!opts.keep) database.prepare('DELETE FROM budget_bank_connections').run(); // gleiche IBAN je Prüfung
+  fake.grantNext(keys);
+  const { url } = await provider.startAuthorization(fake.credentials, {
+    institution: 'Sparkasse KölnBonn', redirectUrl: 'https://yuvomi.example/cb', state: 'b'.repeat(64),
+    validUntil: new Date(Date.now() + 80 * 86_400_000).toISOString(),
+  });
+  const back = await fake.authorize(url);
+  const session = await provider.createSession(fake.credentials, String(back.code));
+  return session.accounts.map((a) => linkAccount({
+    ownerId: opts.ownerId, iban: String(a.iban), accountRefEnc: sealSecret(a.accountRef),
+    sessionRefEnc: sealSecret(session.sessionRef), validUntil: opts.validUntil,
+  }));
+}
+
+/** @param {string} jobId @param {number} [as] */
+async function finished(jobId, as = OWNER) {
+  const done = await waitForSync(jobId);
+  assert.equal(done?.status, 'done');
+  const res = await call('GET', `/bank/sync/${jobId}`, undefined, as);
+  assert.equal(res.status, 200);
+  return res.body.data;
+}
+
+test('FA-009: ohne Anstoß fragt Yuvomi die Attrappe nie; Nicht-Eigentümer erhalten 403', async () => {
+  const [a] = await connect(['giro']);
+  const before = fake.requests.length;
+  await new Promise((resolve) => { setTimeout(resolve, 300); });
+  assert.equal(fake.requests.length, before, 'kein Takt, kein Zeitplan');
+  assert.equal((await call('POST', '/bank/sync', { account_id: a.bankAccountId }, OTHER)).status, 403);
+  assert.equal((await call('POST', '/bank/sync', {}, OTHER)).status, 403);
+  assert.equal(fake.requests.length, before, 'ein abgelehnter Anstoß fragt nichts an');
+  const started = await call('POST', '/bank/sync', { account_id: a.bankAccountId });
+  assert.equal(started.status, 202);
+  await waitForSync(started.body.data.job_id);
+  assert.equal((await call('GET', `/bank/sync/${started.body.data.job_id}`, undefined, OTHER)).status, 404, 'nur der Starter liest');
+});
+
+test('FA-008, FA-009: drei neue Umsätze ergeben "3 neu"; der Erstabruf fragt den längsten Zeitraum, der nächste ab last_sync_at - 7 Tage', async () => {
+  fake.setTransactions('giro', [raw('N-1', '2026-11-02', '10.00'), raw('N-2', '2026-11-03', '20.00'), raw('N-3', '2026-11-04', '30.00')]);
+  const [a] = await connect(['giro']);
+  const res = await call('POST', '/bank/sync', { account_id: a.bankAccountId });
+  assert.equal(res.status, 202);
+  const job = await finished(res.body.data.job_id);
+  assert.equal(job.accounts[0].status, 'done');
+  assert.equal(job.accounts[0].created, 3);
+  assert.equal(job.accounts[0].unassigned, 3);
+  assert.equal(job.accounts[0].from, '2026-11-02');
+  assert.equal(job.accounts[0].to, '2026-11-04');
+  assert.equal(job.summary.created, 3);
+  assert.equal(bankEntries(a.budgetAccountId).length, 3);
+  assert.equal(linked(a.bankAccountId).imported_count, 3);
+  const firstFetch = fake.requestsTo('transactions').at(-1);
+  assert.equal(firstFetch?.query.strategy, 'longest');
+
+  const again = await call('POST', '/bank/sync', { account_id: a.bankAccountId });
+  const second = await finished(again.body.data.job_id);
+  assert.equal(second.accounts[0].created, 0, 'bekannte Kennungen sind keine neuen Umsätze');
+  const lastFetch = fake.requestsTo('transactions').at(-1);
+  assert.equal(lastFetch?.query.strategy, undefined);
+  const expected = shiftDay(linked(a.bankAccountId).last_sync_at.slice(0, 10), -7);
+  assert.ok(lastFetch?.query.date_from && lastFetch.query.date_from <= expected, 'ab last_sync_at minus 7 Tage');
+  assert.equal(bankEntries(a.budgetAccountId).length, 3);
+});
+
+test('FA-025: Fehler eines von zwei Konten lässt das andere übernehmen', async () => {
+  fake.setTransactions('giro', [raw('F-1', '2026-11-02', '10.00')]);
+  fake.setTransactions('joint', [raw('F-2', '2026-11-05', '5.00'), raw('F-3', '2026-11-06', '6.00')]);
+  const [giro, joint] = await connect(['giro', 'joint']);
+  fake.failNext({ endpoint: 'transactions', kind: 'rate_limited', retryAfter: '30' });
+  const res = await call('POST', '/bank/sync', {});
+  assert.equal(res.status, 202);
+  const job = await finished(res.body.data.job_id);
+  const [first, second] = job.accounts;
+  assert.equal(first.account_id, giro.bankAccountId);
+  assert.equal(first.status, 'error');
+  assert.deepEqual(first.error, { reason: 'bank_service_rate_limited', retryAfter: '30' });
+  assert.equal(second.account_id, joint.bankAccountId);
+  assert.equal(second.status, 'done');
+  assert.equal(second.created, 2);
+  assert.equal(job.summary.failed, 1);
+  assert.equal(bankEntries(giro.budgetAccountId).length, 0, 'das fehlgeschlagene Konto bleibt unberührt');
+  assert.equal(linked(giro.bankAccountId).last_sync_at, null);
+  assert.equal(bankEntries(joint.budgetAccountId).length, 2);
+});
+
+test('NFA-023: ein Abruf, der mitten in den Seiten abbricht, hinterlässt nichts; der wiederholte legt jeden Umsatz genau einmal an', async () => {
+  fake.setPageSize(3);
+  fake.setTransactions('giro', Array.from({ length: 8 }, (_, i) => raw(`P-${i}`, `2026-11-${String(10 + i)}`, `${i + 1}.00`)));
+  const [a] = await connect(['giro']);
+  fake.failNext({ endpoint: 'transactions', kind: 'drop', page: 2 });
+  const broken = await finished((await call('POST', '/bank/sync', { account_id: a.bankAccountId })).body.data.job_id);
+  assert.equal(broken.accounts[0].status, 'error');
+  assert.equal(broken.accounts[0].error.reason, 'bank_service_unreachable');
+  assert.equal(entriesOn(a.budgetAccountId).length, 0, 'kein halber Zustand');
+  assert.equal(registerCount(a.budgetAccountId), 0);
+  assert.equal(linked(a.bankAccountId).last_sync_at, null);
+  assert.equal(linked(a.bankAccountId).imported_count, 0);
+
+  const repeated = await finished((await call('POST', '/bank/sync', { account_id: a.bankAccountId })).body.data.job_id);
+  assert.equal(repeated.accounts[0].created, 8);
+  const third = await finished((await call('POST', '/bank/sync', { account_id: a.bankAccountId })).body.data.job_id);
+  assert.equal(third.accounts[0].created, 0);
+  assert.equal(bankEntries(a.budgetAccountId).length, 8);
+  assert.equal(registerCount(a.budgetAccountId), 8);
+  fake.setPageSize(3);
+});
+
+test('FA-023, FA-025: abgelaufene oder nicht freigegebene Freigabe ruft nicht ab', async () => {
+  const [lapsed] = await connect(['giro'], { validUntil: '2026-01-01' });
+  const [notGranted] = await connect(['joint'], { keep: true });
+  database.prepare('UPDATE budget_bank_accounts SET account_ref_enc = NULL WHERE id = ?').run(notGranted.bankAccountId);
+  const before = fake.requests.length;
+  const expired = await call('POST', '/bank/sync', { account_id: lapsed.bankAccountId });
+  assert.equal(expired.status, 409);
+  assert.equal(expired.body.reason, 'bank_consent_expired');
+  const denied = await call('POST', '/bank/sync', { account_id: notGranted.bankAccountId });
+  assert.equal(denied.status, 409);
+  assert.equal(denied.body.reason, 'bank_account_not_granted');
+  assert.equal(fake.requests.length, before, 'es wurde nichts abgerufen');
+
+  // Meldet der Dienst die Freigabe als abgelaufen, wird sie als widerrufen geführt.
+  const [live] = await connect(['giro']);
+  const sessionId = fake.sessionIds().at(-1);
+  fake.expireSession(String(sessionId));
+  const res = await call('POST', '/bank/sync', { account_id: live.bankAccountId });
+  const job = await finished(res.body.data.job_id);
+  assert.equal(job.accounts[0].error.reason, 'bank_consent_expired');
+  assert.ok(database.prepare('SELECT revoked_at FROM budget_bank_connections WHERE id = ?').get(live.connectionId).revoked_at);
+  assert.equal((await call('POST', '/bank/sync', { account_id: live.bankAccountId })).status, 409);
+});
+
+test('Höchstens ein Auftrag je Person: ein zweiter Start liefert den laufenden', async () => {
+  fake.setTransactions('giro', [raw('O-1', '2026-11-02', '1.00')]);
+  const [a] = await connect(['giro']);
+  const first = startSync(get(), OWNER, { accountId: a.bankAccountId });
+  const second = startSync(get(), OWNER, { accountId: a.bankAccountId });
+  assert.equal(second.jobId, first.jobId);
+  assert.equal(second.reused, true);
+  await waitForSync(first.jobId);
+  assert.notEqual(startSync(get(), OWNER, { accountId: a.bankAccountId }).jobId, first.jobId, 'danach ein neuer Auftrag');
+});
+
+test('NFA-008: eine andere Route antwortet während eines großen Abrufs ohne Verzögerung', async () => {
+  fake.setPageSize(100);
+  fake.setTransactions('giro', Array.from({ length: 1500 }, (_, i) => raw(`L-${i}`, `2026-10-${String(1 + (i % 28)).padStart(2, '0')}`, `${i + 1}.00`)));
+  const [a] = await connect(['giro']);
+  const started = await call('POST', '/bank/sync', { account_id: a.bankAccountId });
+  const jobId = started.body.data.job_id;
+  const latencies = [];
+  for (let running = true; running;) {
+    const t0 = performance.now();
+    const res = await call('GET', '/bank/status');
+    latencies.push(performance.now() - t0);
+    assert.equal(res.status, 200);
+    running = (await call('GET', `/bank/sync/${jobId}`)).body.data.status === 'running';
+    if (running) await new Promise((resolve) => { setTimeout(resolve, 5); });
+  }
+  const job = await finished(jobId);
+  assert.equal(job.accounts[0].created, 1500);
+  assert.ok(latencies.length >= 2, `Antworten während des Abrufs: ${latencies.length}`);
+  const worst = Math.max(...latencies);
+  assert.ok(worst < 1000, `längste Antwortzeit ${worst.toFixed(0)} ms`);
+  fake.setPageSize(3);
 });

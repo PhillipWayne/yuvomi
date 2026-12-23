@@ -14,6 +14,7 @@ import { createLogger } from '../../logger.js';
 import {
   BankAccessRejectedError, BankAccessServiceError, countPrivateAccounts, getAccessMeta, hasAccess, removeAccess, saveAccess,
 } from '../../services/bank/access.ts';
+import { BankSyncStartError, getSyncJob, startSync } from '../../services/bank/sync-jobs.ts';
 import { getBudgetMode } from './helpers.js';
 
 const router = express.Router();
@@ -100,6 +101,29 @@ router.get('/bank/status', validateRequest(), (/** @type {any} */ _req, /** @typ
   const available = hasAccess(db.get());
   const mode = getBudgetMode();
   res.json({ data: { available, budget_mode: mode, can_connect: available, private_allowed: mode === 'personal' } });
+});
+
+router.post('/bank/sync', validateRequest(), (/** @type {any} */ req, /** @type {any} */ res, /** @type {any} */ next) => {
+  try {
+    const raw = req.body?.account_id;
+    const accountId = raw === undefined || raw === null ? undefined : Number(raw);
+    if (accountId !== undefined && (!Number.isInteger(accountId) || accountId < 1)) {
+      return res.status(400).json({ error: 'account_id must be a positive integer.', code: 400, reason: 'bank_account_invalid' });
+    }
+    const { jobId } = startSync(db.get(), req.authUserId || req.session.userId, accountId === undefined ? {} : { accountId });
+    return res.status(202).json({ data: { job_id: jobId } });
+  } catch (err) {
+    if (err instanceof BankSyncStartError) {
+      return res.status(err.status).json({ error: 'The bank fetch was not started.', code: err.status, reason: err.reason });
+    }
+    return next(err);
+  }
+});
+
+router.get('/bank/sync/:jobId', validateRequest(), (/** @type {any} */ req, /** @type {any} */ res) => {
+  const job = getSyncJob(String(req.params.jobId), req.authUserId || req.session.userId);
+  if (!job) return res.status(404).json({ error: 'Fetch job not found.', code: 404, reason: 'bank_sync_not_found' });
+  return res.json({ data: job });
 });
 
 export default router;

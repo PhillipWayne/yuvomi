@@ -95,7 +95,8 @@ export async function startBankImportHarness() {
   /**
    * Ein verbundenes Konto wie nach dem Freigabe-Ablauf. Ohne `budgetAccountId`
    * entsteht ein neues Budget-Girokonto mit Anfangsbestand 0.
-   * @param {{ ownerId?: number, visibility?: 'shared' | 'private', budgetAccountId?: number, iban?: string }} [opts]
+   * @param {{ ownerId?: number, visibility?: 'shared' | 'private', budgetAccountId?: number, iban?: string,
+   *   accountRefEnc?: string, sessionRefEnc?: string, validUntil?: string }} [opts]
    */
   function linkAccount(opts = {}) {
     const ownerId = opts.ownerId ?? OWNER;
@@ -106,13 +107,13 @@ export async function startBankImportHarness() {
       "INSERT INTO budget_accounts (name, type, starting_balance, currency, created_by) VALUES (?, 'checking', 0, 'EUR', ?)",
     ).run(`Giro ${ibanCounter}`, ownerId).lastInsertRowid);
     const connectionId = Number(database.prepare(`
-      INSERT INTO budget_bank_connections (owner_id, provider, institution_name, consent_granted_at, consent_valid_until, created_at, updated_at)
-      VALUES (?, 'enablebanking', 'Sparkasse Test', ?, '2027-06-01', ?, ?)
-    `).run(ownerId, now, now, now).lastInsertRowid);
+      INSERT INTO budget_bank_connections (owner_id, provider, institution_name, session_ref_enc, consent_granted_at, consent_valid_until, created_at, updated_at)
+      VALUES (?, 'enablebanking', 'Sparkasse Test', ?, ?, ?, ?, ?)
+    `).run(ownerId, opts.sessionRefEnc ?? null, now, opts.validUntil ?? '2027-06-01', now, now).lastInsertRowid);
     const bankAccountId = Number(database.prepare(`
       INSERT INTO budget_bank_accounts (connection_id, budget_account_id, account_ref_enc, iban, account_key, currency, visibility)
-      VALUES (?, ?, 'v1:test', ?, ?, 'EUR', ?)
-    `).run(connectionId, budgetAccountId, iban, accountKeyForIban(iban), opts.visibility ?? 'shared').lastInsertRowid);
+      VALUES (?, ?, ?, ?, ?, 'EUR', ?)
+    `).run(connectionId, budgetAccountId, opts.accountRefEnc ?? 'v1:test', iban, accountKeyForIban(iban), opts.visibility ?? 'shared').lastInsertRowid);
     return { bankAccountId, budgetAccountId, connectionId, iban };
   }
 

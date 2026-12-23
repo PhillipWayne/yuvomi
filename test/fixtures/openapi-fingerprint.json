@@ -315,6 +315,8 @@
 ["paths /api/v1/budget/subscriptions/{id}/renew/undo","8b03ee8e24816b6fc9c62acef7d8e5b1b72ae2546ef098bd6aa0da9b4b356231"],
 ["paths /api/v1/budget/subscriptions/{id}","2b479e2ac7b69a0043f4f40b2186b15c2f2295910156cae5fe5bc007d5b5f9f9"],
 ["paths /api/v1/budget/bank/access","7f707bd471a5e10dad9fa6e2d5f0e3354a2fff6b405e885e5c997c86d09d3c4e"],
+["paths /api/v1/budget/bank/sync","b35f45145f9c1a092c30d3c10433c7bef7eac2bdd2b0dd2b77b1630cf95bc43b"],
+["paths /api/v1/budget/bank/sync/{jobId}","7986f321e14c870a7bcbe9474e627dfdab7a720027167bce8b299e443e4ce649"],
 ["paths /api/v1/budget/bank/status","0206a4f037ebbc480830692621a337379f6e82b801565bf16b2e621ef17c1b78"],
 ["paths /api/v1/documents/dms/paperless/filter-tags","8265f78d3c2c7d14f980d634334c1c5b77d188cb4759caf6ff39dcb36f8109df"],
 ["paths /api/v1/documents/dms/paperless/saved-views","917b1bb97ef00ca15d79dd1edb1b2e61346b2ffa7416be898cf6ee0553f45bb4"],

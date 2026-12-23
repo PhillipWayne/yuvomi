@@ -101,7 +101,7 @@ export function hasAccess(db: AccessDb): boolean {
 }
 
 /** The decrypted access for one call to the service, or `null` (none, or unreadable). */
-function loadCredentials(db: AccessDb): BankCredentials | null {
+export function loadCredentials(db: AccessDb): BankCredentials | null {
   const row = readRow(db);
   if (!row) return null;
   const opened = openSecret(row.credentials_enc);
