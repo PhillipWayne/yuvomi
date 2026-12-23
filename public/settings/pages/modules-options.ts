@@ -1,4 +1,6 @@
 import { t } from '/i18n.js';
+import { confirmModal } from '/components/modal.js';
+import { privateBankAccountCount } from '/settings/pages/admin-bank.ts';
 import { settingSwitchRowHtml } from '/settings/components.ts';
 import { getPreferences, savePreferences, type Preferences } from '/settings/preferences-cache.ts';
 import { errorSentence } from '/utils/friendly-error.ts';
@@ -183,7 +185,21 @@ function renderPage(container: HTMLElement, preferences: Preferences, part: stri
     .join(''));
 }
 
-function bindEvents(container: HTMLElement) {
+/**
+ * Fragt einmal nach, und nur, wenn private verbundene Konten bestehen (OP-09). `count` ist die Zahl,
+ * die die Seite beim Öffnen gelesen hat; `true`: Umstellen darf weiter. Die Zahl liegt vor dem Klick
+ * vor, weil eine Frage nach einer Anfrage den Dialog verfehlen könnte, den der Nutzer gerade sieht.
+ */
+export async function confirmSharedBudget(count: number): Promise<boolean> {
+  if (count === 0) return true;
+  return confirmModal(t('settings.bank.modeSwitchTitle'), {
+    danger: true,
+    confirmLabel: t('settings.bank.modeSwitchConfirm'),
+    detail: t('settings.bank.modeSwitchWarning', { count }),
+  });
+}
+
+function bindEvents(container: HTMLElement, privateAccounts: number | null) {
   const link = container.querySelector('#budget-region-link');
   link?.addEventListener('click', (event) => {
     if (!window.yuvomi?.navigate) return;
@@ -196,6 +212,14 @@ function bindEvents(container: HTMLElement) {
     input?.addEventListener('change', async () => {
       input.disabled = true;
       try {
+        if (toggle.id === 'budget-mode-personal' && !input.checked) {
+          // Ohne die Zahl lässt sich nicht ausschließen, dass private Umsätze offenliegen würden.
+          if (privateAccounts === null) throw new Error('private bank accounts unknown');
+          if (!await confirmSharedBudget(privateAccounts)) {
+            input.checked = true;
+            return;
+          }
+        }
         await savePreferences(toggle.payload(input.checked));
         window.yuvomi?.showToast(t(toggle.savedKey), 'success');
       } catch (error) {
@@ -234,5 +258,8 @@ export async function render(container: HTMLElement, { user }: SettingsRenderPar
   void user;
   const preferences = await getPreferences();
   renderPage(container, preferences, container.dataset.part);
-  bindEvents(container);
+  // Nur der Budget-Teil braucht die Zahl privater verbundener Konten, und nur für die Umstellung.
+  const budgetShown = container.dataset.part === undefined || container.dataset.part === 'budget';
+  const privateAccounts = budgetShown ? await privateBankAccountCount().catch(() => null) : 0;
+  bindEvents(container, privateAccounts);
 }

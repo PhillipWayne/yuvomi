@@ -229,6 +229,13 @@ const INTENTIONALLY_NOT_IN_INSTALLER = {
     + 'Der Wizard schreibt DB_ENCRYPTION_KEY immer selbst in die .env, dort erzeugt die App also nie '
     + 'einen - der Schalter haette in jeder Wizard-Installation keine Wirkung, und ein Feld dafuer '
     + 'waere eine Frage ohne Folge. Er ist fuer Installationen ohne Wizard (Kataloge, Compose von Hand).',
+  BANK_SECRETS_KEY:
+    'Schluessel fuer die Bank-Geheimnisse (server/services/bank/secret-box.ts). Fehlt er, erzeugt die '
+    + 'App beim ersten Start selbst einen unter .secrets/BANK_SECRETS_KEY; ein Wizard-Feld waere eine '
+    + 'Frage, die vor der Bankanbindung niemand beantworten kann.',
+  ENABLEBANKING_API_URL:
+    'Adresse der Bank-Daten-Schnittstelle (server/services/bank/providers/enablebanking.ts); nur fuer eine '
+    + 'Test-Attrappe gedacht, keine Installationsentscheidung.',
   DB_ALLOW_NEWER_SCHEMA:
     'Notfallschalter, keine Installationsentscheidung: laesst eine aeltere App auf einer '
     + 'neueren Datenbank starten, obwohl das dabei Geschriebene beim naechsten Update verloren '

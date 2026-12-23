@@ -1,0 +1,637 @@
+{
+  "inventory": {
+    "ref": "docs/s1foundry/lastenheft.md (Z1–Z7, FA-001–FA-025, NFA-001–NFA-025), docs/s1foundry/klaerung.json, docs/s1foundry/pflichtenheft.md (Revision 2, abgenommen)",
+    "domains": ["bankanbindung", "einordnung", "auswertung", "ausgabengrenzen"],
+    "systems": ["yuvomi"],
+    "contracts": ["enablebanking"],
+    "sources": [],
+    "reports": ["ausgabenstatistik"],
+    "quantities": {
+      "enablebanking": { "business_object_types": 6, "field_mappings": 17, "directions": 2, "error_categories": 7 },
+      "ausgabenstatistik": { "metrics": 2, "data_sources": 1, "grouping_dimensions": 3, "output_variants": 3 }
+    },
+    "must": [],
+    "proof": {
+      "bankanbindung": "Lastenheft AF-1 bis AF-3, AF-7, AF-8, FA-001 bis FA-011, FA-022 bis FA-025 und Pflichtenheft B1 bis B8, Datenmodell, Zusammenspiel Verbinden/Abruf/Erneuern/Trennen und Fehlerabbildung; noch zu prüfen ist das Verhalten echter Sparkassen-Freigaben in der Testumgebung von Enable Banking.",
+      "einordnung": "Lastenheft AF-4, AF-9, FA-012 bis FA-017 und Pflichtenheft B7 (matcher.ts, rules-engine.ts), B9, B11, Tabelle budget_bank_rules und Spalten category_manual/bank_match_prev; noch zu prüfen sind Abo-Verlängerung und wiederkehrende Reihen im Bestand.",
+      "auswertung": "Lastenheft AF-5, FA-018, NFA-007 und Pflichtenheft B13 (stats.js, byMerchant, Schlüssel __none__ und __private__, Filter merchant/from/to); noch zu prüfen ist die bestehende Statistik-Abfrage unter der Jahreslast von 20.000 Buchungen.",
+      "ausgabengrenzen": "Lastenheft AF-6, FA-019 bis FA-021, Daten „Persönliche Ausgabengrenze“ und „Hinweis auf Überschreitung“ und Pflichtenheft B10, OP-08, OP-11, Tabellen budget_personal_limits/budget_limit_dismissals; noch zu prüfen ist computePlanProgress() im Bestand für den Stand je Person."
+    }
+  },
+  "scenarios": [
+    {
+      "id": "detail",
+      "assumption": "Voller Umfang in einer Lieferung als Erweiterung des bestehenden Yuvomi 2.x (Repository PhillipWayne/yuvomi, Basis main), eingebaut in den Budget-Kern, ohne neue npm-Abhängigkeit. Vermittlungsdienst ist Enable Banking (OP-03); jeder Haushalt meldet sich selbst an. Alle Anforderungen werden automatisch gegen einen nachgebauten Dienst geprüft; die Prüfung mit einem echten Sparkassen-Konto, NFA-005 mit drei Testpersonen sowie die manuelle Prüfung von Tastatur, Bildschirmleser und weiteren Browsern macht der Kunde bei der Abnahme. Leistungsvorgaben (NFA-006 bis NFA-008) werden in den Testsuiten gemessen, nicht als eigener Lastnachweis. Übersetzungen in 26 Sprachen maschinell, nur auf Vollständigkeit geprüft (A-24). Hinweise nur in der Oberfläche (OP-04), Zeiträume Woche/Monat/Jahr (OP-05), Regeln nur persönlich (OP-07), Festlegung in docs/SCOPE.md wird aufgehoben (OP-02). Keine Monatsleistung verlangt.",
+      "requirements": [
+        {
+          "id": "R-1",
+          "source": "Lastenheft FA-001, AF-1; Pflichtenheft B3, B4, GET/PUT/DELETE /bank/access",
+          "result": "Administrator hinterlegt, prüft, ersetzt und entfernt den Zugang des Haushalts zu Enable Banking; ohne Zugang arbeitet das Budget unverändert.",
+          "criteria": [
+            { "given": "Administrator mit gültiger Application-ID und privatem Schlüssel", "when": "er speichert in den Haushaltseinstellungen „Bankverbindung“", "then": "Yuvomi meldet den erfolgreichen Test und zeigt nur „hinterlegt“, Zeitpunkt der Prüfung und Rücksprungadresse, nie die Zugangsdaten" },
+            { "given": "vom Dienst abgelehnte Zugangsdaten", "when": "der Administrator speichert", "then": "Fehler am Feld (bank_access_rejected), nichts wird gespeichert" },
+            { "given": "Mitglied ohne Administratorrecht", "when": "es die Einstellungen öffnet oder /bank/access aufruft", "then": "es kann den Zugang weder sehen noch ändern (403)" },
+            { "given": "kein hinterlegter Zugang", "when": "ein Mitglied das Budget öffnet", "then": "„Bankkonto verbinden“ fehlt und alle bisherigen Budget-Funktionen arbeiten unverändert" }
+          ]
+        },
+        {
+          "id": "R-2",
+          "source": "Lastenheft FA-002, AF-2; Pflichtenheft B5, Zusammenspiel „Verbinden“",
+          "result": "Mitglied mit Schreibrecht verbindet über Institutsliste und Weiterleitung zur Sparkasse eines oder mehrere Girokonten.",
+          "criteria": [
+            { "given": "hinterlegter Zugang und Mitglied mit Schreibrecht", "when": "es „Bankkonto verbinden“ wählt", "then": "eine durchsuchbare Liste der angebotenen Sparkassen erscheint" },
+            { "given": "bestätigte Freigabe bei der Sparkasse", "when": "die Person zurückkehrt", "then": "alle freigegebenen Konten erscheinen mit Name und nur den letzten vier IBAN-Stellen; Nicht-Girokonten, Fremdwährung und Konten ohne IBAN sind sichtbar, aber nicht wählbar" },
+            { "given": "Abbruch oder Ablehnung bei der Sparkasse", "when": "die Person zurückkehrt", "then": "Yuvomi meldet den Abbruch verständlich und legt weder Verbindung noch Konto noch Buchung an" },
+            { "given": "zwei freigegebene Konten", "when": "die Person nur eines auswählt", "then": "nur dieses wird übernommen" },
+            { "given": "Mitglied mit Leserecht oder ohne Budget-Recht", "when": "es das Budget öffnet", "then": "„Bankkonto verbinden“ wird nicht angeboten" }
+          ]
+        },
+        {
+          "id": "R-3",
+          "source": "Lastenheft FA-003; Pflichtenheft B5, UNIQUE(budget_account_id), account_key",
+          "result": "Jedes übernommene Bankkonto wird einem neuen oder einem vorhandenen eigenen Budget-Konto zugeordnet, höchstens eins je Budget-Konto.",
+          "criteria": [
+            { "given": "Auswahl „neues Konto anlegen“", "when": "die Person bestätigt", "then": "unter „Konten“ erscheint ein Girokonto mit dem gewählten Namen und dem Kennzeichen „mit Bank verbunden“" },
+            { "given": "vorhandenes Budget-Konto mit Buchungen von Hand", "when": "es als Ziel gewählt wird", "then": "die Umsätze landen dort und die vorhandenen Buchungen bleiben erhalten" },
+            { "given": "Budget-Konto ist schon mit einem Bankkonto verbunden", "when": "ein weiteres Bankkonto verbunden wird", "then": "dieses Budget-Konto wird nicht als Ziel angeboten; eine Anfrage darauf wird abgewiesen (409 bank_account_already_linked)" }
+          ]
+        },
+        {
+          "id": "R-4",
+          "source": "Lastenheft FA-004, A-21; Pflichtenheft POST /bank/accounts/:id/align-balance, R-08",
+          "result": "Kontostand eines verbundenen Kontos entspricht dem gemeldeten Saldo der Bank.",
+          "criteria": [
+            { "given": "Bank meldet beim Verbinden 1.234,56 €", "when": "ein neues Budget-Konto angelegt und die Umsätze übernommen sind", "then": "Yuvomi zeigt als Kontostand 1.234,56 €" },
+            { "given": "vorhandenes Konto mit 1.000,00 € und gemeldeter Saldo 1.050,00 €", "when": "die Person das Angleichen bestätigt beziehungsweise ablehnt", "then": "Kontostand 1.050,00 € beziehungsweise unveränderter Anfangsbestand" },
+            { "given": "Dienst liefert keinen gebuchten Saldo", "when": "das Konto verbunden wird", "then": "Yuvomi nennt das und lässt den Anfangsbestand unverändert" }
+          ]
+        },
+        {
+          "id": "R-5",
+          "source": "Lastenheft FA-005, A-07; Pflichtenheft „Sichtbarkeit ändern“, PATCH /bank/accounts/:id",
+          "result": "Sichtbarkeit geteilt oder privat je verbundenem Konto, nachträglich änderbar für alle daraus übernommenen und abgeglichenen Buchungen.",
+          "criteria": [
+            { "given": "getrennte Budgets, Konto als „geteilt“ verbunden", "when": "ein anderes Mitglied mit Budget-Zugriff die Buchungen öffnet", "then": "es sieht Händler, Verwendungszweck und Kategorie" },
+            { "given": "privates Konto mit eigener und mit einer abgeglichenen Buchung einer zweiten Person", "when": "der Eigentümer auf „geteilt“ und zurück auf „privat“ stellt", "then": "nach „geteilt“ sehen alle alles; nach „privat“ sind eigene Buchungen „Nur Betrag“ und die fremde Buchung trägt keinen Händler und Verwendungszweck mehr" },
+            { "given": "anderes Mitglied als der Eigentümer", "when": "es die Sichtbarkeit ändern will", "then": "die Oberfläche bietet es nicht an und der Server weist ab" }
+          ]
+        },
+        {
+          "id": "R-6",
+          "source": "Lastenheft FA-006, RB-005, A-08; Pflichtenheft OP-09",
+          "result": "Budget-Modus hat Vorrang; privat nur bei getrennten Budgets; Warnung vor Umstellung auf gemeinsames Budget.",
+          "criteria": [
+            { "given": "gemeinsames Budget", "when": "eine Person ein Konto verbindet", "then": "„privat“ ist nicht auswählbar, ein Satz nennt den Grund, das Konto wird geteilt verbunden" },
+            { "given": "gemeinsames Budget", "when": "eine API-Anfrage ein Konto privat verbinden will", "then": "Abweisung mit 400 bank_private_requires_personal_mode" },
+            { "given": "getrennte Budgets mit zwei privaten verbundenen Konten", "when": "der Administrator auf gemeinsames Budget umstellen will", "then": "Yuvomi fragt einmal nach und nennt die Anzahl 2; nach Bestätigung sehen alle die Buchungen wie im gemeinsamen Budget" }
+          ]
+        },
+        {
+          "id": "R-7",
+          "source": "Lastenheft FA-007, Z6; Pflichtenheft maskBudgetEntry(), Sammelposten __private__",
+          "result": "Buchungen privater Konten zählen in allen Summen, Details sieht nur der Eigentümer, ohne Administrator-Vorrecht.",
+          "criteria": [
+            { "given": "privates Konto von A mit 50,00 € bei „REWE“ in Lebensmittel", "when": "B die Monatsübersicht öffnet", "then": "die 50,00 € sind in den Ausgaben des Monats enthalten" },
+            { "given": "derselbe Fall", "when": "B Buchungsliste, Statistik, CSV-Export, Suche, Dashboard-Widget oder Schnittstelle nutzt", "then": "B sieht Datum, Betrag, Konto mit „Nur Betrag“ bzw. den Sammelposten, aber weder Händler noch Verwendungszweck noch Kategorie" },
+            { "given": "B ist Administrator", "when": "B die Buchung ansieht", "then": "es gelten dieselben Einschränkungen" },
+            { "given": "Eigentümer A", "when": "A die Buchung ansieht", "then": "A sieht alle Angaben vollständig" }
+          ]
+        },
+        {
+          "id": "R-8",
+          "source": "Lastenheft FA-008; Pflichtenheft strategy=longest, oldest_booking_date",
+          "result": "Erstübernahme mit der längsten verfügbaren Historie und Anzeige ihres Beginns.",
+          "criteria": [
+            { "given": "Dienst liefert Umsätze der letzten N Tage über mehrere Seiten", "when": "die Person das Konto verbindet", "then": "alle gebuchten Umsätze der N Tage sind übernommen" },
+            { "given": "abgeschlossene Erstübernahme", "when": "die Person das verbundene Konto ansieht", "then": "Yuvomi nennt das Datum des ältesten Umsatzes und die Anzahl übernommener Umsätze" }
+          ]
+        },
+        {
+          "id": "R-9",
+          "source": "Lastenheft FA-009, AF-3; Pflichtenheft B8, POST /bank/sync, GET /bank/sync/:jobId",
+          "result": "Abruf nur auf Anstoß des Eigentümers, für alle eigenen oder ein einzelnes Konto, mit Fortschritt und Zusammenfassung.",
+          "criteria": [
+            { "given": "verbundenes Konto mit drei neuen Umsätzen", "when": "der Eigentümer „Umsätze abrufen“ wählt", "then": "drei Buchungen entstehen, die Zusammenfassung nennt „3 neu“ und Datum und Uhrzeit des Abrufs" },
+            { "given": "verbundenes Konto", "when": "24 Stunden niemand abruft", "then": "die Attrappe des Dienstes verzeichnet keine Anfrage" },
+            { "given": "geteiltes Konto von A", "when": "B das Konto ansieht oder /bank/sync dafür aufruft", "then": "B sieht den letzten Abruf, erhält aber keinen Abruf angeboten und wird abgewiesen" }
+          ]
+        },
+        {
+          "id": "R-10",
+          "source": "Lastenheft FA-010, A-05; Pflichtenheft B7 Schritt 4, origin = 'bank'",
+          "result": "Gebuchte Umsätze werden normale Buchungen mit Herkunft „von der Bank übernommen“ in allen Budget-Ansichten.",
+          "criteria": [
+            { "given": "Umsatz -23,40 €, 03.11.2026, REWE Markt GmbH, Verwendungszweck „Kartenzahlung“", "when": "er übernommen wird", "then": "die Liste zeigt eine Ausgabe 23,40 € am 03.11.2026, Titel „REWE Markt GmbH“, Verwendungszweck und Kennzeichen „von der Bank übernommen“; Monatsübersicht, Monatsplan und Statistik November enthalten den Betrag" },
+            { "given": "übernommene Buchung, deren Titel geändert bzw. die gelöscht wurde", "when": "erneut abgerufen wird", "then": "die Änderung bleibt bzw. der Umsatz entsteht nicht wieder" },
+            { "given": "vorgemerkter Umsatz", "when": "abgerufen wird", "then": "er wird nicht übernommen; nach seiner Buchung bei der Bank wird er beim nächsten Abruf übernommen" }
+          ]
+        },
+        {
+          "id": "R-11",
+          "source": "Lastenheft FA-011, Z1; Pflichtenheft txn_key, budget_bank_transactions",
+          "result": "Kein Umsatz wird doppelt angelegt; echte gleich aussehende Umsätze bleiben getrennt.",
+          "criteria": [
+            { "given": "40 übernommene Umsätze", "when": "derselbe Zeitraum erneut abgerufen wird", "then": "es bleiben 40 Buchungen" },
+            { "given": "ein Abruf wurde mitten in der Verarbeitung unterbrochen", "when": "er wiederholt wird", "then": "jeder Umsatz ist genau einmal vorhanden" },
+            { "given": "zwei von der Bank verschieden geführte Umsätze mit gleichem Tag, Betrag und Händler, auch ohne entry_reference", "when": "sie abgerufen werden", "then": "zwei Buchungen entstehen" },
+            { "given": "erneuerte Freigabe mit neuen Kontokennungen", "when": "danach abgerufen wird", "then": "keine Doppel der zuvor übernommenen Umsätze" }
+          ]
+        },
+        {
+          "id": "R-12",
+          "source": "Lastenheft FA-012, AF-4; Pflichtenheft B9, /bank/rules",
+          "result": "Jede Person verwaltet eigene Regeln (Suchbegriff, Suchfeld, Kategorie, Unterkategorie, Reihenfolge).",
+          "criteria": [
+            { "given": "Regel „REWE“ im Händler → Lebensmittel", "when": "die Person speichert", "then": "die Regel steht in ihrer Regelliste" },
+            { "given": "übernommene Buchung „REWE Markt GmbH“", "when": "„Regel aus dieser Buchung anlegen“ gewählt wird", "then": "Händler ist als kürzbarer Suchbegriff vorbelegt" },
+            { "given": "Regel ohne Suchbegriff, mit einem Zeichen oder ohne Kategorie", "when": "die Person speichert", "then": "Fehler am Feld, nichts gespeichert" },
+            { "given": "Regeln von A", "when": "B ihre Regelliste öffnet oder eine Regel von A über die Schnittstelle ändern will", "then": "B sieht sie nicht und wird abgewiesen" },
+            { "given": "gelöschte Regel", "when": "die Liste der Buchungen geöffnet wird", "then": "damit zugeordnete Buchungen bleiben in ihrer Kategorie" }
+          ]
+        },
+        {
+          "id": "R-13",
+          "source": "Lastenheft FA-013, A-10, A-11; Pflichtenheft rules-engine.ts, __unassigned__",
+          "result": "Automatische Zuordnung nach den Regeln des Kontoeigentümers, erste passende Regel gewinnt, sonst „Nicht zugeordnet“.",
+          "criteria": [
+            { "given": "Regel „REWE“ → Lebensmittel", "when": "Umsatz „REWE Markt GmbH“ übernommen wird", "then": "Buchung steht unter Lebensmittel" },
+            { "given": "„AMAZON“ → Einkauf (1) und „AMAZON PRIME“ → Abonnements (2)", "when": "„AMAZON PRIME“ übernommen und danach die Reihenfolge getauscht wird", "then": "erst Einkauf, danach steht ein neuer solcher Umsatz unter Abonnements" },
+            { "given": "kein passender Suchbegriff", "when": "übernommen wird", "then": "Kategorie „Nicht zugeordnet“; der Filter danach zeigt genau diese Buchungen ohne Regel und ohne Hand-Kategorie" }
+          ]
+        },
+        {
+          "id": "R-14",
+          "source": "Lastenheft FA-014, A-12; Pflichtenheft POST /bank/rules/:id/apply",
+          "result": "Neue Regel lässt sich sofort auf eigene nicht zugeordnete Buchungen anwenden.",
+          "criteria": [
+            { "given": "zwölf „Aral“-Buchungen unter „Nicht zugeordnet“", "when": "Regel „Aral“ → Mobilität angelegt und Zuordnen bestätigt wird", "then": "Yuvomi nennt vorher 12 Treffer, danach stehen alle zwölf unter Mobilität" },
+            { "given": "„Aral“-Buchung bereits unter Lebensmittel", "when": "die Regel angewendet wird", "then": "sie bleibt unter Lebensmittel" }
+          ]
+        },
+        {
+          "id": "R-15",
+          "source": "Lastenheft FA-015; Pflichtenheft category_manual",
+          "result": "Von Hand gewählte Kategorie einer übernommenen Buchung überschreibt keine Regel und kein Abruf.",
+          "criteria": [
+            { "given": "Buchung „REWE“ von Hand auf Wohnen gestellt", "when": "Regel „REWE“ → Lebensmittel angelegt, angewendet und erneut abgerufen wird", "then": "die Buchung bleibt unter Wohnen" }
+          ]
+        },
+        {
+          "id": "R-16",
+          "source": "Lastenheft FA-016, Z4, A-13, A-15; Pflichtenheft B7 Schritt 3, matcher.ts, B11",
+          "result": "Bankumsatz wird automatisch mit genau einer passenden vorhandenen, erwarteten oder Abo-Buchung verbunden.",
+          "criteria": [
+            { "given": "erwartete Miete -950,00 € am 01.12.2026 aus wiederkehrender Reihe", "when": "Umsatz -950,00 € vom 02.12.2026 übernommen wird", "then": "genau eine Buchung „Miete“, gebucht, Datum 02.12.2026, Kennzeichen „mit Bankumsatz abgeglichen“" },
+            { "given": "Buchung von Hand „Tanken“ -60,00 € am 10.11.2026 in Mobilität", "when": "Umsatz -60,00 € vom 12.11.2026 übernommen wird", "then": "eine Buchung in Mobilität, Novembersumme steigt nicht" },
+            { "given": "Buchung -60,00 € vom 01.11.2026 bzw. zwei Buchungen je -20,00 € am 05.11.2026", "when": "Umsatz -60,00 € vom 10.11.2026 bzw. -20,00 € vom 05.11.2026 übernommen wird", "then": "keine Verbindung, Umsatz wird neue Buchung" },
+            { "given": "erwartete Abo-Zahlung -12,99 € am 15.11.2026", "when": "Umsatz -12,99 € vom 16.11.2026 übernommen wird", "then": "verbunden, Abo zeigt die Zahlung als erfolgt" },
+            { "given": "privates Konto von A und passende Buchung von B", "when": "der Umsatz übernommen wird", "then": "keine Verbindung mit der Buchung von B" }
+          ]
+        },
+        {
+          "id": "R-17",
+          "source": "Lastenheft FA-017, AF-9; Pflichtenheft POST /bank/entries/:id/unmatch, bank_match_prev",
+          "result": "Automatischer Abgleich lässt sich aufheben und wird danach nicht wiederholt.",
+          "criteria": [
+            { "given": "abgeglichene Buchung „Tanken“", "when": "„Abgleich aufheben“ gewählt wird", "then": "zwei Buchungen: „Tanken, -60,00 €, 10.11.2026“ ohne Kennzeichen und die übernommene vom 12.11.2026" },
+            { "given": "aufgehobener Abgleich", "when": "erneut abgerufen wird", "then": "keine erneute Verbindung mit derselben Buchung" },
+            { "given": "Person ohne Schreibrecht an der Buchung bzw. inzwischen geändertes Abo", "when": "sie aufheben will", "then": "Abweisung bzw. 409 bank_unmatch_stale ohne Änderung" }
+          ]
+        },
+        {
+          "id": "R-18",
+          "source": "Lastenheft FA-018, Z2, AF-5; Pflichtenheft byMerchant, __none__",
+          "result": "Statistik zeigt Ausgaben je Kategorie und je Händler mit Summe und Anzahl für Woche, Monat, Jahr, mit Sprung in die Buchungen.",
+          "criteria": [
+            { "given": "im November 2026 drei Buchungen bei „REWE Markt GmbH“ über 20, 30 und 50 €", "when": "die Statistik nach Händler geöffnet und der Händler gewählt wird", "then": "„REWE Markt GmbH: 100,00 €, 3 Buchungen“ und genau diese drei Buchungen" },
+            { "given": "Wechsel auf Jahr 2026", "when": "die Statistik lädt", "then": "Kategorie- und Händlersummen beziehen sich auf das ganze Jahr" },
+            { "given": "beliebiger Zeitraum mit Buchungen ohne Händler und privaten Buchungen anderer", "when": "Summen verglichen werden", "then": "Summe aller Kategorien = Summe aller Händler (inkl. „Ohne Händler“ und Sammelposten) = Ausgaben des Zeitraums, Abweichung 0,00 €" }
+          ]
+        },
+        {
+          "id": "R-19",
+          "source": "Lastenheft FA-019, Z5, AF-6, A-25; Pflichtenheft B10",
+          "result": "Monatsplan dient als Haushaltsgrenze mit Hinweis bei Überschreitung, Stand je Person nach ihrer Sichtbarkeit.",
+          "criteria": [
+            { "given": "gemeinsames Budget, Lebensmittel 400 €, 380 € ausgegeben", "when": "ein Umsatz 30 € in Lebensmittel übernommen wird", "then": "alle mit Budget-Zugriff sehen „Lebensmittel: 410,00 € von 400,00 €, 10,00 € überschritten“" },
+            { "given": "getrennte Budgets, 380 € geteilt", "when": "A 30 € von ihrem privaten Konto übernimmt", "then": "A sieht den Hinweis; B sieht 380,00 € von 400,00 € ohne Hinweis, die 30 € stecken aber in Bs Monatsausgaben" },
+            { "given": "bestehende Überschreitung bzw. Kategorie ohne Plan bzw. vergangener Monat", "when": "weitere Umsätze übernommen werden", "then": "Hinweis wird aktualisiert statt wiederholt bzw. kein Hinweis" }
+          ]
+        },
+        {
+          "id": "R-20",
+          "source": "Lastenheft FA-020, A-17, OP-08; Pflichtenheft budget_personal_limits, /limits/personal",
+          "result": "Persönliche Monatsgrenzen je Kategorie für die eigenen privaten verbundenen Konten, nur für die Person selbst sichtbar.",
+          "criteria": [
+            { "given": "getrennte Budgets, Grenze „Freizeit 100,00 €“, 95 € privat ausgegeben", "when": "ein privater Umsatz 10 € in Freizeit übernommen wird", "then": "A erhält „Freizeit: 105,00 € von 100,00 €, 5,00 € überschritten“, B keinen Hinweis" },
+            { "given": "Freizeit-Ausgaben von A auf einem geteilten Konto", "when": "der Stand der persönlichen Grenze berechnet wird", "then": "sie zählen nicht mit" },
+            { "given": "B bzw. ein Haushalt mit gemeinsamem Budget", "when": "Monatsplan, Auswertung oder /limits/personal geöffnet wird", "then": "B sieht die Grenzen von A nicht bzw. persönliche Grenzen werden nicht angeboten und die Schnittstelle weist ab" }
+          ]
+        },
+        {
+          "id": "R-21",
+          "source": "Lastenheft FA-021; Pflichtenheft GET /limits/notices, POST /limits/notices/dismiss",
+          "result": "Hinweise erscheinen in der Abruf-Zusammenfassung und im Budget, je Person ausblendbar für den laufenden Monat.",
+          "criteria": [
+            { "given": "Überschreitung durch einen Abruf", "when": "die Zusammenfassung erscheint", "then": "sie enthält den Hinweis mit dem Stand der abrufenden Person und nur für sie" },
+            { "given": "Hinweis Lebensmittel im Dezember von A ausgeblendet", "when": "A im Dezember und im Januar das Budget öffnet bzw. B mit derselben Überschreitung", "then": "A im Dezember ohne Hinweis, im Januar neue Prüfung; B sieht den Hinweis weiterhin" }
+          ]
+        },
+        {
+          "id": "R-22",
+          "source": "Lastenheft FA-022, AF-7, A-19; Pflichtenheft GET /bank/connections, Zustände",
+          "result": "Übersicht der eigenen Verbindungen mit Zustand und Hinweis ab sieben Tagen vor Ablauf.",
+          "criteria": [
+            { "given": "Freigabe läuft am 20.03.2027 ab", "when": "die Person am 15.03.2027 das Budget öffnet", "then": "Hinweis „Freigabe für ‚Girokonto‘ läuft am 20.03.2027 ab“ mit „Freigabe erneuern“" },
+            { "given": "abgelaufene Freigabe", "when": "die Person abruft", "then": "kein Abruf beim Dienst, Ablauf wird genannt, Erneuerung angeboten (409 bank_consent_expired)" },
+            { "given": "A hat zwei Konten verbunden", "when": "A und B ihre Übersicht öffnen", "then": "A sieht beide mit Sparkasse, Name, gekürzter IBAN, Budget-Konto, Sichtbarkeit, letztem Abruf, Gültigkeit, Zustand; B sieht keines" }
+          ]
+        },
+        {
+          "id": "R-23",
+          "source": "Lastenheft FA-023; Pflichtenheft „Erneuern“, kind = 'renew', Zuordnung über account_key",
+          "result": "Eigentümer erneuert eine Freigabe; Zuordnung, Sichtbarkeit, Regeln und Buchungen bleiben.",
+          "criteria": [
+            { "given": "abgelaufene Freigabe", "when": "der Eigentümer erneuert und bei der Sparkasse bestätigt", "then": "neues Ablaufdatum, Zustand „aktiv“, alle Buchungen unverändert; der nächste Abruf setzt beim letzten erfolgreichen an" },
+            { "given": "Erneuerung, bei der eines von zwei Konten nicht wieder freigegeben wird bzw. keines", "when": "der Vorgang abgeschlossen wird", "then": "das Konto zeigt „nicht freigegeben“ mit „Freigabe erneuern“ und „Verbindung trennen“ bzw. die Verbindung bleibt unverändert (409 bank_renew_no_accounts)" }
+          ]
+        },
+        {
+          "id": "R-24",
+          "source": "Lastenheft FA-024, AF-8, NFA-016; Pflichtenheft „Trennen“, R-17",
+          "result": "Eigentümer trennt ein Konto nach Bestätigung; Buchungen und Budget-Konto bleiben, erneutes Verbinden ohne Doppel.",
+          "criteria": [
+            { "given": "verbundenes Konto mit 200 Buchungen als einziges Konto der Freigabe", "when": "der Eigentümer trennt und bestätigt", "then": "alle 200 Buchungen und das Budget-Konto bleiben, Kennzeichen „mit Bank verbunden“ entfällt, die Freigabe wird beim Dienst widerrufen" },
+            { "given": "zwei Konten in einer Freigabe", "when": "eines getrennt wird", "then": "der Dialog nennt das übrige Konto; kein Widerruf beim Dienst, das getrennte Konto wird nie wieder abgefragt, das andere bleibt abrufbar" },
+            { "given": "getrennte Verbindung", "when": "dasselbe Bankkonto erneut mit demselben Budget-Konto verbunden wird", "then": "keine doppelten Umsätze" },
+            { "given": "Administrator entfernt den Haushaltszugang", "when": "ein Mitglied das Budget öffnet", "then": "alle Buchungen bleiben, Verbindungen erscheinen als getrennt" }
+          ]
+        },
+        {
+          "id": "R-25",
+          "source": "Lastenheft FA-025; Pflichtenheft Fehlerabbildung BankProviderError",
+          "result": "Fehler beim Verbinden, Abrufen und Erneuern werden in Alltagssprache mit nächstem Schritt gemeldet, ohne halbe Daten.",
+          "criteria": [
+            { "given": "Dienst nicht erreichbar", "when": "die Person abruft", "then": "Meldung sinngemäß „Der Vermittlungsdienst ist gerade nicht erreichbar. Bitte später erneut versuchen.“, Buchungen unverändert" },
+            { "given": "Haushaltszugang ungültig bzw. HTTP 429 mit Retry-After", "when": "ein Mitglied abruft", "then": "Meldung, dass der Administrator den Zugang erneuern muss, bzw. Nennung der Begrenzung und des Zeitpunkts" },
+            { "given": "Fehler bei einem von zwei Konten", "when": "„Umsätze abrufen“ für alle gewählt wird", "then": "Umsätze des fehlerfreien Kontos sind übernommen, der Fehler des anderen wird genannt" }
+          ]
+        },
+        {
+          "id": "R-26",
+          "source": "Lastenheft NFA-001 bis NFA-004; Pflichtenheft B14, DESIGN.md, test:i18n",
+          "result": "Neue Ansichten nach DESIGN.md, WCAG 2.2 AA hell und dunkel, ab 320 px, alle Texte in 27 Sprachen.",
+          "criteria": [
+            { "given": "alle neuen Ansichten", "when": "Gestaltungs-, axe-core- und Übersetzungsprüfungen laufen", "then": "keine Verstöße der Stufe AA, keine neuen Ausnahmen in den Baselines, alle Schlüssel in 27 Sprachen" },
+            { "given": "Bildschirmbreite 320 px", "when": "AF-2 bis AF-8 durchlaufen werden", "then": "kein waagerechtes Scrollen, alles mit der Tastatur bedienbar" }
+          ]
+        },
+        {
+          "id": "R-27",
+          "source": "Lastenheft NFA-005; Pflichtenheft „Empfohlene Prüfung“ Nr. 4",
+          "result": "Verbinden in höchstens fünf Minuten ohne Anleitung (ohne Zeit bei der Sparkasse).",
+          "criteria": [
+            { "given": "drei Testpersonen des Kunden, die Yuvomi kennen", "when": "sie je ein Konto ohne Anleitung verbinden", "then": "mindestens zwei schaffen es in höchstens fünf Minuten" }
+          ]
+        },
+        {
+          "id": "R-28",
+          "source": "Lastenheft NFA-006, NFA-008, NFA-023; Pflichtenheft test:bank-import",
+          "result": "Schnelle, nicht blockierende und wiederholbare Verarbeitung eines Abrufs.",
+          "criteria": [
+            { "given": "Antwort mit 2.000 Umsätzen auf einem System mit 256 MB", "when": "verarbeitet wird (Übernahme, Regeln, Abgleich)", "then": "fertig in höchstens 30 Sekunden" },
+            { "given": "laufender Abruf", "when": "eine andere Seite aufgerufen wird", "then": "ihre Antwortzeit steigt um höchstens eine Sekunde" },
+            { "given": "Abbruch durch Netzfehler oder Neustart", "when": "erneut abgerufen wird", "then": "das Ergebnis gleicht einem ununterbrochenen Abruf, kein halber Zustand" }
+          ]
+        },
+        {
+          "id": "R-29",
+          "source": "Lastenheft NFA-007; Pflichtenheft test:bank-stats",
+          "result": "Jahresstatistik nach Kategorie und Händler lädt schnell.",
+          "criteria": [
+            { "given": "Haushalt mit 20.000 Buchungen, System mit 256 MB", "when": "die Jahresstatistik nach Kategorie und Händler geladen wird", "then": "sie liegt in höchstens 2 Sekunden vor" }
+          ]
+        },
+        {
+          "id": "R-30",
+          "source": "Lastenheft NFA-009, NFA-010; Pflichtenheft TE-009, B3",
+          "result": "Zugangsdaten und Kennungen verschlüsselt, nie im Klartext ausgegeben; kein Eingabefeld für Bank-Zugangsdaten.",
+          "criteria": [
+            { "given": "hinterlegter Testzugang und verbundene Konten", "when": "Datenbankdatei, Backup, Export, Protokolle und Schnittstellenantworten durchsucht werden", "then": "kein Treffer der Zugangsdaten oder Freigabekennungen im Klartext" },
+            { "given": "alle Abläufe AF-1 bis AF-9", "when": "die Oberfläche geprüft wird", "then": "es gibt kein Feld für Anmeldename, PIN oder TAN der Bank" }
+          ]
+        },
+        {
+          "id": "R-31",
+          "source": "Lastenheft NFA-011; Pflichtenheft test:bank-visibility",
+          "result": "Sichtbarkeit privater Konten auf dem Server für jeden Leseweg durchgesetzt.",
+          "criteria": [
+            { "given": "privates Konto von A und zweite Person B (auch Administrator)", "when": "B Buchungsliste, Monatsübersicht, Statistik, Monatsplan, Hinweise, Abruf-Zusammenfassung, Konten, Suche, Dashboard, Export und Schnittstelle nutzt", "then": "B erhält auf keinem Weg Händler, Verwendungszweck oder Kategorie; bank_match_prev wird nie ausgegeben" }
+          ]
+        },
+        {
+          "id": "R-32",
+          "source": "Lastenheft NFA-012, NFA-013; Pflichtenheft „Sitzung“, state",
+          "result": "Nur Eigentümer handeln an Verbindungen, nur Administratoren am Zugang; Rücksprung nur für eigenen Vorgang derselben Sitzung.",
+          "criteria": [
+            { "given": "nicht berechtigte Person", "when": "sie abrufen, erneuern, Sichtbarkeit ändern, trennen oder den Zugang ändern will", "then": "Abweisung ohne Änderung" },
+            { "given": "Rücksprung mit fremdem, abgelaufenem (über 15 Minuten) oder schon verwendetem Vorgang bzw. Start über API-Token", "when": "er eintrifft bzw. gestartet wird", "then": "keine Verbindung entsteht bzw. 403 bank_session_required" }
+          ]
+        },
+        {
+          "id": "R-33",
+          "source": "Lastenheft NFA-014, NFA-015, NFA-017, NFA-021; Pflichtenheft „Sicherheit und Datenschutz“",
+          "result": "Nur HTTPS zum Dienst, nur nötige Daten, saubere Protokolle, Budget auch bei Ausfall des Dienstes nutzbar.",
+          "criteria": [
+            { "given": "ENABLEBANKING_API_URL mit http:// außerhalb von Loopback", "when": "Yuvomi startet oder den Dienst ruft", "then": "die Adresse wird nicht verwendet" },
+            { "given": "vollständiger Testdurchlauf", "when": "Protokolle und ausgehende Anfragen geprüft werden", "then": "keine Umsatzdaten, Händler, vollständige IBAN, Geheimnisse, Personenangaben, IP oder User-Agent; Anfragen nur an den Dienst" },
+            { "given": "Dienst nicht erreichbar", "when": "Budget und Statistik genutzt werden", "then": "sie funktionieren unverändert" }
+          ]
+        },
+        {
+          "id": "R-34",
+          "source": "Lastenheft „Im Umfang“ (Anleitung), NFA-018, NFA-019; Pflichtenheft B15",
+          "result": "Anleitung für Haushalte, ergänzte Installationsanleitung und Datenschutzhinweise für Selbsthoster.",
+          "criteria": [
+            { "given": "die gelieferte Dokumentation", "when": "der Kunde sie prüft", "then": "docs/bankverbindung.md beschreibt Anmeldung bei Enable Banking, Freischalten der Konten, Verbinden, Erneuern, Trennen; installation.md nennt ausgehendes HTTPS, BASE_URL und Rücksprungadresse; PRIVACY-FOR-SELFHOSTERS.md nennt übertragene und gespeicherte Daten, Aufbewahrung, Trennen und Löschen" }
+          ]
+        },
+        {
+          "id": "R-35",
+          "source": "Lastenheft NFA-019, NFA-020, NFA-022, NFA-024; Pflichtenheft Migrationen 0298–0301, auto-secrets.js",
+          "result": "Auslieferung über den bestehenden Weg, ohne Einrichtung unverändert, kompatibel und in der Datensicherung enthalten.",
+          "criteria": [
+            { "given": "bestehende Installation mit Daten", "when": "auf die neue Version aktualisiert wird", "then": "keine Datenverluste, BANK_SECRETS_KEY entsteht von selbst, bestehende API-Aufrufe und alle bestehenden Tests laufen unverändert" },
+            { "given": "Sicherung auf einem anderen Gerät ohne .secrets eingespielt", "when": "das Budget geöffnet wird", "then": "Buchungen, Regeln und Grenzen vollständig; Yuvomi zeigt „Zugang neu eintragen“ und „Freigabe erneuern“" }
+          ]
+        },
+        {
+          "id": "R-36",
+          "source": "Lastenheft NFA-025, Z7, RB-004; Pflichtenheft B2 institutions.ts, test:bank-other-bank",
+          "result": "Weitere deutsche Banken kommen nur über die Institutsliste hinzu.",
+          "criteria": [
+            { "given": "Testbank der Attrappe, die keine Sparkasse ist, in der Liste von institutions.ts", "when": "AF-2 und AF-3 mit ihr durchlaufen werden", "then": "Verbinden und Abruf gelingen ohne Änderung an Regeln, Abgleich, Grenzen, Auswertung, Sichtbarkeit und Datenhaltung" }
+          ]
+        }
+      ],
+      "items": [
+        {
+          "work_key": "basis",
+          "subject": "grundlage",
+          "part": "yuvomi",
+          "stage": "grundlage",
+          "title": "Erweiterung des bestehenden Yuvomi: Release-Integration, gemeinsamer Abnahmetest, Übergabe",
+          "basis_ref": "Lastenheft RB-001, RB-002; Pflichtenheft TE-001 bis TE-014, Zielumgebung, Befehle",
+          "after": [],
+          "wait_days": 0,
+          "requirement_ids": [],
+          "code": "B1",
+          "platform": "yuvomi"
+        },
+        {
+          "work_key": "schnittstelle-enablebanking",
+          "subject": "enablebanking",
+          "part": "bankanbindung",
+          "stage": "entwicklung",
+          "title": "Adapter Enable Banking mit Abruf, Übernahme und Dublettenschutz",
+          "basis_ref": "Pflichtenheft B1, B2, B7, B8, „Äußere Schnittstelle: Enable Banking“, Umsatzkennung txn_key",
+          "after": ["basis"],
+          "wait_days": 0,
+          "requirement_ids": ["R-8", "R-9", "R-10", "R-11", "R-25", "R-28", "R-33", "R-36"],
+          "platform": "yuvomi",
+          "family": "interface",
+          "features": { "new_documented_adapter": true, "custom_conflict_or_ordering": true },
+          "dimension_evidence": {
+            "business_object_types": ["Anwendung (Haushaltszugang)", "Institut", "Freigabe (Autorisierung und Session)", "Konto", "Saldo", "Gebuchter Umsatz"],
+            "field_mappings": [
+              "Anwendung redirect_urls → Prüfung der Rücksprungadresse",
+              "Anwendung environment → environment",
+              "Institut name/country/maxConsentDays/sandbox → gefilterte Institutsliste",
+              "Session-ID → session_ref_enc (verschlüsselt)",
+              "Session valid_until → consent_valid_until",
+              "Konto uid → account_ref_enc (verschlüsselt)",
+              "Konto IBAN → iban normalisiert und account_key (SHA-256)",
+              "Konto name → bank_name",
+              "Konto currency und cash_account_type → Wählbarkeit (nur EUR-Girokonto)",
+              "Saldo nach Vorrang CLBD/ITBD/XPCD → bank_balance, bank_balance_at",
+              "Umsatz status BOOK → nur gebuchte übernehmen",
+              "Umsatz amount mit credit_debit_indicator → Betrag mit Vorzeichen",
+              "Umsatz booking_date → bank_booking_date und date",
+              "Umsatz creditor/debtor je Richtung → merchant",
+              "Umsatz remittance_information (Zeilen verbunden, max. 500 Zeichen) → remittance",
+              "Umsatz entry_reference bzw. Ersatzschlüssel aus Datum, Cent, value_date, Gegenpartei, Zweck, laufender Nummer → txn_key",
+              "Titel aus Händler, sonst Verwendungszweck, sonst übersetzter Text „Bankumsatz“"
+            ],
+            "directions": ["Yuvomi → Enable Banking (Prüfen, Autorisieren, Session, Abruf, Widerruf)", "Enable Banking → Yuvomi (Browser-Rücksprung mit code/state oder error)"],
+            "error_categories": ["unreachable", "access_invalid", "consent_expired", "rate_limited", "institution_unavailable", "rejected", "Abbruch/Ablehnung der Freigabe beim Rücksprung"]
+          }
+        },
+        {
+          "work_key": "daten-bankanbindung",
+          "subject": "bankanbindung",
+          "part": "bankanbindung",
+          "stage": "entwicklung",
+          "title": "Haushaltszugang, verbundene Konten, Bankbuchungen und Schutz privater Konten",
+          "basis_ref": "Lastenheft FA-001, FA-004 bis FA-007, „Daten“; Pflichtenheft B3, B4, B6, B13, Datenmodell",
+          "after": ["basis"],
+          "wait_days": 0,
+          "requirement_ids": ["R-1", "R-4", "R-5", "R-6", "R-7", "R-30", "R-31", "R-35"],
+          "platform": "yuvomi",
+          "family": "data_management",
+          "features": {},
+          "dimension_evidence": {
+            "business_objects": ["Haushaltszugang zum Vermittlungsdienst", "Bankverbindung (Freigabe)", "Verbundenes Konto", "Übernommene Buchung (Ergänzung der Budget-Buchung)", "Umsatzregister"],
+            "business_rules": [
+              "Zugang wird vor dem Speichern beim Dienst geprüft, höchstens einer je Haushalt",
+              "Zugangsdaten und Kennungen AES-256-GCM-verschlüsselt, nie wieder ausgegeben",
+              "Ohne Zugang sind alle Bankfunktionen ausgeblendet, Budget unverändert",
+              "Privat entspricht „Nur Betrag“, geteilt entspricht „shared“",
+              "Privat nur bei getrennten Budgets (Vorrang des Budget-Modus)",
+              "Bestätigung mit Anzahl privater Konten vor Umstellung auf gemeinsames Budget",
+              "Sichtbarkeitswechsel gilt für alle Registerbuchungen; fremde abgeglichene Buchungen verlieren bzw. erhalten Händler und Verwendungszweck",
+              "Maskierung von Händler, Verwendungszweck und Regel auf allen Lesewegen ohne Administrator-Vorrecht",
+              "Anfangsbestand eines neuen Kontos = Bank-Saldo minus gebuchte Summe; vorhandenes Konto nur auf Bestätigung",
+              "Nicht entschlüsselbare Werte führen zu „Zugang neu eintragen“ bzw. „Freigabe erneuern“"
+            ],
+            "relationship_types": ["Bankverbindung – verbundene Konten (1:n)", "Verbundenes Konto – Budget-Konto (1:1)", "Umsatzregister – Buchung", "Bankverbindung – Eigentümer (Person)", "Haushaltszugang – hinterlegender Administrator"],
+            "view_variants": ["Haushaltseinstellungen „Bankverbindung“ (Administrator)", "Budget-Konto mit Bank-Kennzeichen, Saldo-Abweichung und Sichtbarkeit", "Buchung mit Herkunft, Händler und Verwendungszweck", "Bestätigungsdialog vor Umstellung des Budget-Modus"]
+          }
+        },
+        {
+          "work_key": "ablauf-verbindung",
+          "subject": "bankverbindung",
+          "part": "bankanbindung",
+          "stage": "entwicklung",
+          "title": "Verbinden, Übersicht, Erneuern und Trennen der Sparkassen-Konten",
+          "basis_ref": "Lastenheft AF-1, AF-2, AF-7, AF-8, FA-002, FA-003, FA-022 bis FA-024; Pflichtenheft B5, B6, B14, B15",
+          "after": ["daten-bankanbindung", "schnittstelle-enablebanking"],
+          "wait_days": 0,
+          "requirement_ids": ["R-2", "R-3", "R-22", "R-23", "R-24", "R-26", "R-27", "R-32", "R-34"],
+          "platform": "yuvomi",
+          "family": "workflow",
+          "features": {},
+          "dimension_evidence": {
+            "states": ["Vorgang offen (Weiterleitung zur Bank)", "Kontenauswahl (Freigabe erteilt)", "Abgebrochen/abgelehnt", "Aktiv", "Läuft bald ab", "Abgelaufen", "Widerrufen", "Nicht freigegeben (Konto)", "Getrennt"],
+            "transitions": [
+              "Vorgang starten → Vorgang offen",
+              "Rücksprung mit Freigabe → Kontenauswahl",
+              "Rücksprung mit Abbruch, Ablehnung oder Ablauf nach 15 Minuten → Abgebrochen",
+              "Vorgang durch Person abbrechen → Abgebrochen",
+              "Kontenauswahl abschließen → Aktiv mit Erstübernahme",
+              "7 Tage vor Ablauf → Läuft bald ab",
+              "Ablaufdatum erreicht → Abgelaufen",
+              "Dienst meldet Widerruf → Widerrufen",
+              "Erneuern mit allen Konten → Aktiv",
+              "Erneuern mit einem Teil der Konten → übrige Konten Nicht freigegeben",
+              "Erneuern ohne wiedergefundenes Konto → Verbindung unverändert",
+              "Trennen eines von mehreren Konten → Getrennt ohne Widerruf",
+              "Trennen des letzten Kontos → Getrennt mit Widerruf",
+              "Entfernen des Haushaltszugangs → alle Getrennt"
+            ],
+            "business_rules": [
+              "Vorgang an Person und Sitzung gebunden, 15 Minuten gültig, einmal verwendbar",
+              "Verbinden und Erneuern nur mit Browsersitzung, nicht mit API-Token",
+              "Nur Euro-Girokonten mit IBAN wählbar",
+              "Ein Bankkonto (IBAN) nur einmal im Haushalt verbunden",
+              "Ziel ist neues Girokonto oder eigenes, nicht archiviertes Budget-Konto ohne Verbindung",
+              "Nur der Eigentümer ruft ab, erneuert, ändert die Sichtbarkeit und trennt",
+              "Erneuern ordnet Konten über die IBAN zu; neu freigegebene Konten werden nicht gespeichert",
+              "Widerruf beim Dienst erst mit dem letzten Konto einer Freigabe",
+              "Verbindungsdaten beim Trennen sofort gelöscht, Buchungen und Budget-Konto bleiben"
+            ],
+            "actor_groups": ["Administrator des Haushalts", "Haushaltsmitglied mit Schreibrecht (Eigentümer)", "Übrige Mitglieder mit Budget-Zugriff (sehen Zustand und letzten Abruf)"],
+            "parallel_branches": []
+          }
+        },
+        {
+          "work_key": "regeln",
+          "subject": "regeln",
+          "part": "einordnung",
+          "stage": "entwicklung",
+          "title": "Eigene Regeln für Kategorien mit automatischer Zuordnung",
+          "basis_ref": "Lastenheft FA-012 bis FA-015, AF-4, „Kategorisierungsregel“; Pflichtenheft B9, rules-engine.ts",
+          "after": ["schnittstelle-enablebanking"],
+          "wait_days": 0,
+          "requirement_ids": ["R-12", "R-13", "R-14", "R-15"],
+          "platform": "yuvomi",
+          "family": "data_management",
+          "features": {},
+          "dimension_evidence": {
+            "business_objects": ["Kategorisierungsregel"],
+            "business_rules": [
+              "Suchbegriff mindestens zwei Zeichen, Vergleich „enthält“ ohne Groß-/Kleinschreibung",
+              "Suchfeld Händler, Verwendungszweck oder beides",
+              "Unterkategorie muss zur Kategorie gehören",
+              "Erste passende Regel nach Reihenfolge gewinnt",
+              "Ohne passende Regel Kategorie „Nicht zugeordnet“",
+              "Es gelten nur die Regeln des Kontoeigentümers; Regeln sieht nur ihr Eigentümer",
+              "Nachträgliches Anwenden nur auf eigene „Nicht zugeordnet“-Buchungen",
+              "Von Hand gewählte Kategorie hat Vorrang vor Regeln und Abrufen",
+              "Löschen einer Regel lässt Zuordnungen bestehen",
+              "Regel auf gelöschte Kategorie wird als ungültig angezeigt"
+            ],
+            "relationship_types": ["Regel – Kategorie/Unterkategorie", "Regel – Eigentümer", "Buchung – angewandte Regel"],
+            "view_variants": ["Regelverwaltung mit Reihenfolge", "Regel-Dialog mit Trefferzahl (auch aus Buchung vorbelegt)"]
+          }
+        },
+        {
+          "work_key": "abgleich",
+          "subject": "abgleich",
+          "part": "einordnung",
+          "stage": "entwicklung",
+          "title": "Automatischer Abgleich mit vorhandenen Buchungen und Aufheben",
+          "basis_ref": "Lastenheft FA-016, FA-017, AF-9, A-13 bis A-15; Pflichtenheft B7 Schritt 3, matcher.ts, B11",
+          "after": ["schnittstelle-enablebanking", "regeln"],
+          "wait_days": 0,
+          "requirement_ids": ["R-16", "R-17"],
+          "platform": "yuvomi",
+          "family": "workflow",
+          "features": {},
+          "dimension_evidence": {
+            "states": ["Erwartete Buchung einer wiederkehrenden Reihe", "Erwartete Abo-Zahlung", "Von Hand eingetragene Buchung", "Mit Bankumsatz abgeglichen", "Abgleich aufgehoben (Vorzustand und eigene Bankbuchung)"],
+            "transitions": [
+              "Erwartete Buchung → abgeglichen (gilt als gebucht)",
+              "Erwartete Abo-Zahlung → abgeglichen mit Verlängerung des Abos",
+              "Von Hand eingetragene Buchung → abgeglichen",
+              "Abgeglichen → aufgehoben mit Rückkehr zum Vorzustand",
+              "Aufheben bei inzwischen geändertem Abo → abgewiesen"
+            ],
+            "business_rules": [
+              "Gleicher Betrag auf den Cent",
+              "Höchstens fünf Kalendertage Abstand",
+              "Nur dasselbe Budget-Konto, keine Umbuchungen, keine schon abgeglichene Buchung",
+              "Eindeutig kleinster Datumsabstand, bei Gleichstand kein Abgleich",
+              "Bei privatem Konto nur Buchungen des Eigentümers",
+              "Im selben Lauf verbundene Buchung ist kein Kandidat mehr",
+              "Kategorie, Titel, Notiz, Verantwortliche, Belege bleiben; Datum, Händler, Verwendungszweck von der Bank",
+              "Eigene Buchung erhält Sichtbarkeit des Kontos, fremde behält ihre",
+              "Aufgehobener Abgleich wird nicht erneut mit derselben Buchung verbunden",
+              "Vorkommen wiederkehrender Reihen werden für den Abrufzeitraum ±5 Tage vorab erzeugt"
+            ],
+            "actor_groups": ["Eigentümer des verbundenen Kontos (Abruf)", "Person mit Schreibrecht an der Buchung (Aufheben)"],
+            "parallel_branches": []
+          }
+        },
+        {
+          "work_key": "auswertung",
+          "subject": "ausgabenstatistik",
+          "part": "auswertung",
+          "stage": "entwicklung",
+          "title": "Statistik nach Kategorie, Händler und Zeitraum mit Sprung in die Buchungen",
+          "basis_ref": "Lastenheft FA-018, AF-5, NFA-007; Pflichtenheft B13 stats.js, byMerchant",
+          "after": ["daten-bankanbindung"],
+          "wait_days": 0,
+          "requirement_ids": ["R-18", "R-29"],
+          "platform": "yuvomi",
+          "family": "reporting",
+          "features": {},
+          "dimension_evidence": {
+            "metrics": ["Summe der Ausgaben", "Anzahl der Buchungen"],
+            "data_sources": ["Buchungen des Budgets (von Hand und von der Bank übernommen)"],
+            "grouping_dimensions": ["Kategorie (mit Sammelposten „Privat“ und „Nicht zugeordnet“)", "Händler (mit „Ohne Händler“ und Sammelposten „Privat“)", "Zeitraum Woche/Monat/Jahr"],
+            "output_variants": ["Aufschlüsselung nach Kategorie mit Anzahl", "Aufschlüsselung nach Händler", "Buchungsliste hinter einer Kategorie oder einem Händler"]
+          }
+        },
+        {
+          "work_key": "grenzen",
+          "subject": "ausgabengrenzen",
+          "part": "ausgabengrenzen",
+          "stage": "entwicklung",
+          "title": "Ausgabengrenzen des Haushalts und persönliche Grenzen mit Hinweisen",
+          "basis_ref": "Lastenheft FA-019 bis FA-021, AF-6, „Persönliche Ausgabengrenze“, „Hinweis auf Überschreitung“; Pflichtenheft B10",
+          "after": ["daten-bankanbindung"],
+          "wait_days": 0,
+          "requirement_ids": ["R-19", "R-20", "R-21"],
+          "platform": "yuvomi",
+          "family": "data_management",
+          "features": {},
+          "dimension_evidence": {
+            "business_objects": ["Persönliche Ausgabengrenze", "Hinweis auf Überschreitung mit Ausblendung"],
+            "business_rules": [
+              "Stand der Haushaltsgrenze je Person: geteilte Buchungen aller und eigene private, keine privaten anderer",
+              "Bei gemeinsamem Budget ist der Stand für alle gleich",
+              "Persönliche Grenze zählt nur Ausgaben eigener privater verbundener Konten",
+              "Persönliche Grenzen nur bei getrennten Budgets, Betrag größer 0, je Kategorie höchstens eine",
+              "Hinweis nur für den laufenden Monat und nur bei Kategorien mit geplantem Betrag",
+              "Ein Hinweis je Kategorie, bei weiteren Umsätzen aktualisiert",
+              "Ausblenden je Person, Art, Kategorie und Monat",
+              "Abruf-Zusammenfassung enthält nur die Hinweise der abrufenden Person"
+            ],
+            "relationship_types": ["Persönliche Grenze – Person", "Persönliche Grenze – Ausgabenkategorie", "Hinweis/Ausblendung – Person"],
+            "view_variants": ["Persönliche Grenzen im Tab „Plan“", "Hinweise beim Monatsplan und im Budget", "Hinweise in der Abruf-Zusammenfassung"]
+          }
+        }
+      ],
+      "services": [],
+      "risks": [
+        { "id": "RI-1", "phase": "dev", "treatment": "scenario", "basis_ref": "Pflichtenheft R-01, R-09: Bedingungen und API von Enable Banking ändern sich; Dienst nur im Adapter gekapselt", "eur": 0 },
+        { "id": "RI-2", "phase": "dev", "treatment": "scenario", "basis_ref": "Pflichtenheft R-03, R-13: Rücksprungadresse, HTTPS und Sitzungscookie beim Rücksprung; durch Browsertest und Anleitung abgedeckt", "eur": 0 },
+        { "id": "RI-3", "phase": "dev", "treatment": "scenario", "basis_ref": "Pflichtenheft R-04, R-07: fehlende entry_reference und Abrufbegrenzung der Banken; Ersatzkennung und verständliche Meldung", "eur": 0 },
+        { "id": "RI-4", "phase": "dev", "treatment": "scenario", "basis_ref": "Pflichtenheft R-16: 2.000 Umsätze in 30 s bei 256 MB; Leistungstest in test:bank-import", "eur": 0 }
+      ],
+      "release_wait_days": 0,
+      "gaps": []
+    }
+  ],
+  "open_questions": []
+}
