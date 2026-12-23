@@ -70,8 +70,9 @@ export const BUDGET_MASKED_CATEGORY = '__private__';
 
 /**
  * Weitere reservierte Kategorieschlüssel der Bankanbindung (TE-005):
- * '__unassigned__' sammelt Umsätze ohne Kategorie, '__none__' steht für
- * "keine Kategorie" in Filtern und Grenzen. Beide sind keine echten Kategorien.
+ * '__unassigned__' sammelt Umsätze ohne passende Regel ("Nicht zugeordnet"),
+ * '__none__' steht in Händler-Filter und -Auswertung für Buchungen ohne
+ * Händler ("Ohne Händler"). Beide sind keine echten Kategorien.
  */
 export const BUDGET_UNASSIGNED_CATEGORY = '__unassigned__';
 export const BUDGET_NONE_CATEGORY = '__none__';
@@ -195,8 +196,10 @@ export function hidesBudgetDetails(row: BudgetRow | null | undefined, viewerId: 
 }
 
 /**
- * Entfernt die Zweck-Felder eines Eintrags für fremde Augen (#659). Betrag,
- * Datum und Konto bleiben stehen - sie sind der Grund, warum die Stufe
+ * Entfernt die Zweck-Felder eines Eintrags für fremde Augen (#659): Titel,
+ * Kategorie, Unterkategorie, Belege, Verknuepfungen und seit der Bankanbindung
+ * Haendler (`merchant`), Verwendungszweck (`remittance`) und Regel (`rule_id`).
+ * Betrag, Datum und Konto bleiben stehen - sie sind der Grund, warum die Stufe
  * existiert. Der Aufrufer liefert `details_hidden`, das Frontend setzt daraus
  * ein übersetztes Ersatzlabel; der Server schickt bewusst keinen fertigen Text,
  * damit die Maske nicht an einer Sprache klebt.
@@ -213,8 +216,16 @@ export function maskBudgetEntry<T extends BudgetRow>(row: T, viewerId: unknown, 
     title: '',
     category: BUDGET_MASKED_CATEGORY,
     subcategory: '',
+    // Haendler und Verwendungszweck der Bank nennen den Zweck woertlich, die
+    // Regel, die die Kategorie gesetzt hat, fuehrt zu ihr (FA-007, NFA-011).
+    merchant: null,
+    remittance: null,
+    rule_id: null,
     details_hidden: true,
   };
+  // Der Zustand vor dem Abgleich traegt die Rohdaten des Bankumsatzes und
+  // verlaesst den Server ohnehin nie; hier faellt er auch fuer fremde Augen weg.
+  delete masked.bank_match_prev;
   // Verknüpfungen verraten den Zweck genauso wie der Titel: ein Beleg heisst
   // nach dem, wofür er ausgestellt wurde, und ein verknüpfter Gegenstand ist
   // der Zweck selbst. Beide fallen deshalb mit weg.

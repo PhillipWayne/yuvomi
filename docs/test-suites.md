@@ -18,7 +18,7 @@ npm run test:bank-link-flow  # Verbindungsablauf mit Weiterleitung und Kontenaus
 npm run test:bank-import  # Umsatzabruf inkl. Leistung 2.000 Umsätze (NFA-006, NFA-008; Platzhalter)
 npm run test:bank-matching  # Zuordnung und Dublettenerkennung von Umsätzen (Platzhalter)
 npm run test:bank-rules  # Eigene Regeln und Kategorien (FA-012, FA-015; Platzhalter)
-npm run test:bank-visibility  # Sichtbarkeit von Bank-Buchungen je Person (Platzhalter)
+npm run test:bank-visibility  # Sichtbarkeit von Bank-Buchungen je Person: Maske, Filter, Export, Suche, Konten (NFA-011)
 npm run test:bank-limits  # Grenzen und Hinweise (FA-021; Platzhalter)
 npm run test:bank-connections  # Verbindungsübersicht und Zustand (FA-022; Platzhalter)
 npm run test:bank-stats  # Statistik inkl. Jahresstatistik mit 20.000 Buchungen (NFA-007; Platzhalter)

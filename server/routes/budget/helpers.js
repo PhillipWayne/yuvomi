@@ -11,16 +11,6 @@ import { linkTransfer } from '../../services/budget-transfers.js';
 import path from 'path';
 import * as db from '../../db.js';
 import { withTx } from '../../db/tx.ts';
-import {
-  budgetDetailsVisibleWhere,
-  budgetScopeWhere,
-  budgetDetailsHiddenWhere,
-  canEditEntry,
-  resolveBudgetMode,
-  maskBudgetEntry,
-  BUDGET_MASKED_CATEGORY,
-  visibleWhere,
-} from '../../authorize/index.ts';
 import { computeLoanSchedule, remainingPrincipalFromPayments, remainingInstallmentsForBalance, rateForInstallment } from '../../services/loan-amortization.js';
 import { monthsUntil, todayKey } from '../../utils/timezone.js';
 import { cachedRate, cachedRateInfo } from '../../services/subscription-rates.js';
@@ -29,119 +19,14 @@ import { newNonMembers } from '../../services/household-members.js';
 import { MAX_INTERVAL_COUNT } from '../../../public/shared/budget-recurrence.ts';
 import { SAVINGS_CHART_CATEGORY } from '../../../public/shared/budget-chart-category.ts';
 import { ACCOUNT_TYPE_KEYS, LOAN_DIRECTIONS, RECURRENCE_INTERVAL_KEYS, STATS_RANGES as STATS_RANGE_KEYS } from '../../services/budget-fields.js';
+import { presentEntry } from './visibility.js';
 
-// --------------------------------------------------------
-// Persönlich/geteilt (#476/#505): Haushalts-Modus + Sichtbarkeits-Enforcement.
-// Im 'shared'-Modus (Default/Altverhalten) ist alles ungefiltert; erst der
-// 'personal'-Modus filtert nach Sichtbarkeit (private/shared) und Ansichts-Scope.
-// --------------------------------------------------------
+// Sichtbarkeit/Scope, Kategorie- und Haendler-Ausdruck, Maskierung und die
+// Schreibregel stehen in visibility.js; die Cluster-Router lesen sie weiter hier.
+export {
+  getBudgetMode, budgetFilter, expectedSubscriptionFilter, budgetCategoryExpr, entryListFilters, maskEntries, mayEdit, presentEntry,
+} from './visibility.js';
 
-/** Liest den Haushalts-Budget-Modus aus sync_config (geteilter Helfer). */
-export function getBudgetMode() {
-  return resolveBudgetMode(db.get());
-}
-
-/** Betrachtende User-ID (Session oder Token-Auth). requireAuth setzt authUserId immer. */
-function viewerId(req) {
-  return req.authUserId || req.session.userId;
-}
-
-/**
- * Baut das Sichtbarkeits-/Scope-WHERE-Fragment (positionale ?-Binds) für einen
- * Lesepfad. Im shared-Modus leer. `scoped:true` fügt den Mein/Haushalt-Filter
- * hinzu (nur für die Eintragsliste/Aggregation sinnvoll; Loans/Subs nutzen
- * scoped:false und folgen nur der Sichtbarkeit).
- *
- * @returns {{ clause: string, params: number[] }}  clause beginnt mit ' AND ' oder ''
- */
-export function budgetFilter(req, alias, { scoped = true } = {}) {
-  const mode = getBudgetMode();
-  if (mode !== 'personal') return { clause: '', params: [] };
-  const me = viewerId(req);
-  let clause = ` AND ${visibleWhere('budget', alias, '?', { mode })}`;
-  const params = [me];
-  if (scoped) {
-    const scope = req.query.scope === 'household' ? 'household' : 'mine';
-    clause += ` AND ${budgetScopeWhere(scope, alias, '?')}`;
-    if (scope === 'mine') params.push(me); // household-Fragment hat keinen Bind
-  }
-  return { clause, params };
-}
-
-/**
- * Wer sieht die erwarteten Abo-Zahlungen der Folgemonate (#1844)? Das
- * WHERE-Fragment fuer services/subscription-budget-projection.js, Aliase `b`
- * (die verknuepfte Buchung) und `sub` (das Abo).
- *
- * AUSLASSEN STATT MASKIEREN, und zwar an EINER Stelle. Eine erwartete Zeile
- * bekommt nur, wer
- *   - die gebuchte Zeile in dieser Ansicht sieht (budgetFilter, wie jede Buchung),
- *   - sie MIT IHREM ZWECK sieht (budgetDetailsVisibleWhere), und
- *   - das Abo selbst sieht (budgetVisibilityWhere, die Regel der Abo-Liste).
- *
- * Eine Buchung, die nur ihren Betrag teilt, bleibt maskiert in der Liste
- * stehen, weil ihr Betrag in den Summen steckt und sie ohne die Zeile nicht
- * aufgingen (#659). Eine erwartete Zeile steckt in KEINER Summe - ihr Fehlen
- * verfaelscht nichts. Maskiert waere sie dagegen eine Reihe gleicher Betraege
- * im Rhythmus eines Abos: der Zweck, nur ohne Titel, und gegen die Abo-Liste
- * zu lesen. Das ist die Faustregel aus authorize/rows/budget.ts: geht es
- * um den Zweck und gibt es keinen Saldo, den ein Weglassen verfaelscht, gilt
- * die Zweck-Regel. Eine maskierte erwartete Zeile gibt es deshalb nicht, und
- * damit auch keine Form, an der man sie erkennen koennte.
- *
- * @returns {{ clause: string, params: number[] }}  clause beginnt mit ' AND ' oder ''
- */
-export function expectedSubscriptionFilter(req) {
-  const mode = getBudgetMode();
-  if (mode !== 'personal') return { clause: '', params: [] };
-  const me = viewerId(req);
-  const entry = budgetFilter(req, 'b');
-  return {
-    clause: `${entry.clause}`
-      + ` AND ${budgetDetailsVisibleWhere('b', '?', { mode })}`
-      + ` AND ${visibleWhere('budget', 'sub', '?', { mode })}`,
-    params: [...entry.params, me, me],
-  };
-}
-
-/**
- * Kategorie-Ausdruck für Aggregationen (#659). Fremde 'shared_amount'-Einträge
- * laufen unter einem neutralen Sammel-Bucket statt unter ihrer echten
- * Kategorie - sonst verriete ausgerechnet die Kategorie-Auswertung den Zweck,
- * den die Stufe schützt, obwohl der Betrag korrekt mitzählt.
- *
- * Der Bind gehört in die SELECT-Liste und damit VOR die WHERE-Binds:
- *   .all(...categoryExpr.params, from, to, ...filter.params)
- *
- * @returns {{ expr: string, params: number[] }}
- */
-export function budgetCategoryExpr(req, alias, category = `${alias}.category`) {
-  const mode = getBudgetMode();
-  if (mode !== 'personal') return { expr: category, params: [] };
-  return {
-    expr: `CASE WHEN ${budgetDetailsHiddenWhere(alias, '?', { mode })}`
-        + ` THEN '${BUDGET_MASKED_CATEGORY}' ELSE ${category} END`,
-    params: [viewerId(req)],
-  };
-}
-
-/**
- * Maskiert die Zweck-Felder fremder 'shared_amount'-Einträge in einer bereits
- * geladenen Liste (#659). Betrag, Datum und Konto bleiben stehen; der Saldo
- * bleibt dadurch aus der Liste nachvollziehbar.
- */
-export function maskEntries(req, rows) {
-  const mode = getBudgetMode();
-  if (mode !== 'personal') return rows;
-  const me = viewerId(req);
-  return rows.map((row) => maskBudgetEntry(row, me, mode));
-}
-
-/** Prüft Schreib-Berechtigung im personal-Modus; im shared-Modus immer erlaubt. */
-export function mayEdit(req, row) {
-  if (getBudgetMode() !== 'personal') return true;
-  return canEditEntry(row, { id: viewerId(req) });
-}
 
 const LOCALE_CACHE = new Map();
 const CATEGORY_LABEL_KEYS = {
@@ -692,6 +577,31 @@ export function computeStatsRange(range, anchor) {
     prevFrom: `${y - 1}-01-01`, prevTo: `${y - 1}-12-31`,
     granularity: 'month', bucketKeys,
   };
+}
+
+/** Laengste Spanne `to - from` der Buchungsliste in Tagen: ein Statistik-Jahr passt. */
+const ENTRY_RANGE_MAX_DAYS = 366;
+
+/**
+ * Der Zeitraum der Buchungsliste aus `from`/`to` (B13): der Drilldown der
+ * Statistik zeigt die Buchungen ihrer Woche, ihres Monats oder ihres Jahres.
+ * Beide oder keiner, `from` nicht nach `to`, hoechstens ein Jahr - die Liste
+ * legt die Vorkommen jeder Serie fuer jeden Monat des Zeitraums an, ein
+ * offener Zeitraum wuerde das ueber Jahrzehnte tun.
+ * @param {{ from?: unknown, to?: unknown }} query
+ * @returns {{ from?: string, to?: string, months?: string[], error?: string }}  leer: kein Zeitraum
+ */
+export function entryListRange({ from, to }) {
+  if (from === undefined && to === undefined) return {};
+  if (typeof from !== 'string' || typeof to !== 'string' || !DATE_RE.test(from) || !DATE_RE.test(to)) {
+    return { error: 'from and to must be given together, each as YYYY-MM-DD.' };
+  }
+  if (from > to) return { error: 'from must not be after to.' };
+  const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / MS_PER_DAY;
+  if (!(days <= ENTRY_RANGE_MAX_DAYS)) return { error: `from and to may lie at most ${ENTRY_RANGE_MAX_DAYS} days apart.` };
+  const months = [];
+  for (let month = from.slice(0, 7); month <= to.slice(0, 7); month = addMonths(month, 1)) months.push(month);
+  return { from, to, months };
 }
 
 function slugify(value) {
@@ -1335,7 +1245,8 @@ export function responsibleNonMembers(database, entryId, rawUserIds, { series = 
 /** Das JSON aus RESPONSIBLE_USERS_SQL in ein Array wandeln. */
 export function withResponsibles(row) {
   if (!row) return row;
-  const { responsible_users_json, ...rest } = row;
+  // Jede Buchung, die eine Route ausgibt, laeuft hier durch: ohne bank_match_prev.
+  const { responsible_users_json, ...rest } = presentEntry(row);
   let parsed = [];
   try { parsed = responsible_users_json ? JSON.parse(responsible_users_json) : []; } catch { parsed = []; }
   return { ...rest, responsible_users: parsed };

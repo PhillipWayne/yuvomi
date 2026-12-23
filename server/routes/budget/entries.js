@@ -10,7 +10,7 @@ import { transferPair, mirrorTransfer, deleteTransfer } from '../../services/bud
 import * as db from '../../db.js';
 import { withTx } from '../../db/tx.ts';
 import { str, oneOf, date as validateDate, num, rrule, MAX_TITLE, MONTH_RE } from '../../api/formats.ts';
-import { normalizeBudgetVisibility, BUDGET_MASKED_CATEGORY } from '../../authorize/index.ts';
+import { normalizeBudgetVisibility, BUDGET_MASKED_CATEGORY, BUDGET_UNASSIGNED_CATEGORY } from '../../authorize/index.ts';
 import { todayKey } from '../../utils/timezone.js';
 import { foldSearchText } from '../../services/search.js';
 import { sendDocumentDeletionConflict } from '../../services/document-deletion-lock.js';
@@ -18,7 +18,7 @@ import { assertDocumentLinkTargetsAvailable, documentViewer, sendDocumentLinkRef
 import { attachmentsFor, replaceAttachments, withAttachments } from './attachments.js';
 import {
   budgetFilter, expectedSubscriptionFilter, budgetCategoryExpr, budgetChartCategorySql, maskEntries, getBudgetMode, mayEdit, bookedOnly,
-  DATE_RE, thisMonthLocalKey, cents,
+  entryListFilters, entryListRange, DATE_RE, thisMonthLocalKey, cents,
   generateRecurringInstances, RECURRENCE_INTERVAL_KEYS, MAX_INTERVAL_COUNT,
   normalizeIntervalCount, effectiveMonthly, occurrencesPerYear,
   validCategoryKeys, defaultCategory, validateSubcategory, validateAccountRef, transferCurrenciesMatch, isArchivedBudgetAccount, transferAmountFitsCurrency,
@@ -242,7 +242,8 @@ router.get('/export', validateRequest(), (req, res) => {
     entries.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   }
 
-  const header = 'Date,Title,Amount,Category,Subcategory,Recurring,Status,Created by\n';
+  // Merchant und Reference (Verwendungszweck) stehen am Ende: vorhandene Spalten bleiben, wo sie sind (NFA-024).
+  const header = 'Date,Title,Amount,Category,Subcategory,Recurring,Status,Created by,Merchant,Reference\n';
   const csvSafe = (val) => {
     let s = String(val || '').replace(/"/g, '""');
     if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
@@ -264,6 +265,8 @@ router.get('/export', validateRequest(), (req, res) => {
       // eine erfolgte aussehen (#637). Sie bleibt drin, aber gekennzeichnet.
       e.is_pending ? 'Expected' : 'Booked',
       csvSafe(e.creator_name),
+      csvSafe(e.details_hidden ? '' : e.merchant),
+      csvSafe(e.details_hidden ? '' : e.remittance),
     ].join(',')
   ).join('\n');
 
@@ -275,7 +278,7 @@ router.get('/export', validateRequest(), (req, res) => {
 /* SUCHE IM HAUPTBUCH (Re-Critique 2026-09-27, C6).
  *
  * "Wann war die letzte Zahnarztrechnung?" hiess bisher Monate blaettern. `?q=`
- * sucht ueber ALLE Monate im Titel - im Wortinneren ("arzt" findet die
+ * sucht ueber ALLE Monate in Titel, Haendler und Verwendungszweck - im Wortinneren ("arzt" findet die
  * "Zahnarztrechnung"), ohne Gross-/Kleinschreibung und Akzente ("muller" findet
  * "Müller"), mit derselben Faltung wie die globale Suche (foldSearchText).
  *
@@ -283,8 +286,8 @@ router.get('/export', validateRequest(), (req, res) => {
  * waeren Platzhalter, die jeder Aufrufer escapen muesste. Die Zeilen eines
  * Haushalts sind wenige tausend; die Sichtbarkeit filtert weiter die SQL-Abfrage.
  *
- * GESUCHT WIRD IM MASKIERTEN TITEL. Eine fremde "nur Betrag"-Buchung hat fuer
- * den Betrachter keinen Titel (maskEntries leert ihn) - wuerde die Suche den
+ * GESUCHT WIRD IN DER MASKIERTEN ZEILE. Eine fremde "nur Betrag"-Buchung hat fuer
+ * den Betrachter weder Titel noch Haendler (maskEntries leert sie) - wuerde die Suche den
  * echten pruefen, verriete ein Treffer genau den Zweck, den die Stufe schuetzt. */
 const LEDGER_SEARCH_LIMIT = 200;
 const LEDGER_SEARCH_MAX_LENGTH = 100;
@@ -303,14 +306,17 @@ router.get('/', validateRequest(), (req, res) => {
   // im Monat zeigten sie verschiedene Zeitraeume.
   const month = req.query.month || todayKey(db.get()).slice(0, 7);
   const loanId = req.query.loan_id ? parseInt(req.query.loan_id, 10) : null;
+  // `from`/`to` statt eines Monats: der Drilldown der Statistik (B13).
+  const range = loanId ? {} : entryListRange(req.query);
+  if (range.error) return res.status(400).json({ error: range.error, code: 400 });
 
-  if (!loanId && !MONTH_RE.test(month))
+  if (!loanId && !range.from && !MONTH_RE.test(month))
     return res.status(400).json({ error: 'month must be in YYYY-MM format.', code: 400 });
 
-  if (!loanId) generateRecurringInstances(db.get(), month);
+  if (!loanId) for (const m of range.months ?? [month]) generateRecurringInstances(db.get(), m);
 
-  const from   = `${month}-01`;
-  const to     = `${month}-31`;
+  const from   = range.from ?? `${month}-01`;
+  const to     = range.to ?? `${month}-31`;
   let sql      = `
     SELECT b.*, u.display_name AS creator_name,
            (SELECT account_id FROM budget_entries WHERE id = b.transfer_entry_id) AS transfer_account_id,
@@ -347,7 +353,7 @@ router.get('/', validateRequest(), (req, res) => {
   // steht an seiner Stelle im WHERE, also VOR dem Vergleichswert.
   const categoryKey = req.query.category;
   const validCategoryFilter = Boolean(categoryKey)
-    && (categoryKey === BUDGET_MASKED_CATEGORY || categoryKey === SAVINGS_CHART_CATEGORY || validCategoryKeys().includes(categoryKey));
+    && ([BUDGET_MASKED_CATEGORY, BUDGET_UNASSIGNED_CATEGORY, SAVINGS_CHART_CATEGORY].includes(categoryKey) || validCategoryKeys().includes(categoryKey));
   if (validCategoryFilter) {
     const catExpr = budgetCategoryExpr(req, 'b', budgetChartCategorySql('b'));
     sql += ` AND ${catExpr.expr} = ?`;
@@ -362,11 +368,13 @@ router.get('/', validateRequest(), (req, res) => {
     }
   }
 
+  // Haendler und Herkunft (B13), auf die maskierte Sicht wie die Kategorie.
+  const bank = entryListFilters(req, 'b');
   // Sichtbarkeit/Scope (#476/#505). In der Loan-Drilldown-Ansicht kein
   // Mein/Haushalt-Scope, nur Sichtbarkeit.
   const filter = budgetFilter(req, 'b', { scoped: !loanId });
-  sql += filter.clause;
-  params.push(...filter.params);
+  sql += bank.clause + filter.clause;
+  params.push(...bank.params, ...filter.params);
 
   sql += ' ORDER BY b.date DESC, b.created_at DESC';
 
@@ -393,7 +401,7 @@ router.get('/', validateRequest(), (req, res) => {
     });
     expectedOmitted = expected.omitted;
     const rows = expected.entries
-      .filter((row) => !validCategoryFilter || row.category === categoryKey);
+      .filter((row) => bank.expected && (!validCategoryFilter || row.category === categoryKey));
     if (rows.length) {
       masked.push(...rows);
       // Stabil: am selben Tag bleibt Gebuchtes vor Erwartetem.
@@ -447,8 +455,9 @@ function searchEntries(req, res) {
   params.push(...filter.params);
   sql += ' ORDER BY b.date DESC, b.created_at DESC';
 
+  // Titel, Haendler und Verwendungszweck - der maskierten Zeile, also nur, was der Betrachter sieht.
   const hits = maskEntries(req, db.get().prepare(sql).all(...params))
-    .filter((row) => row.title && foldSearchText(row.title).includes(needle));
+    .filter((row) => [row.title, row.merchant, row.remittance].some((text) => text && foldSearchText(text).includes(needle)));
   const shown = hits.slice(0, LEDGER_SEARCH_LIMIT).map(withResponsibles);
   res.json({
     data: withAttachments(shown, documentViewer(req)),
@@ -1089,6 +1098,19 @@ function correctLoanPayment(database, payment, amount, date) {
 }
 
 /**
+ * Waehlt diese Aenderung die Kategorie einer Bank-Buchung von Hand (FA-015)?
+ * Dann setzt PUT `category_manual = 1`, und keine Regel aendert sie mehr.
+ * Eine unveraendert mitgeschickte Kategorie ist keine Wahl.
+ * @param {any} entry  die Buchung vor der Aenderung
+ * @param {string} nextCategory
+ * @param {string|undefined} subcategory  undefined: bleibt
+ */
+function categoryChangedByHand(entry, nextCategory, subcategory) {
+  if (entry.origin !== 'bank') return false;
+  return nextCategory !== entry.category || (subcategory !== undefined && subcategory !== entry.subcategory);
+}
+
+/**
  * PUT /api/v1/budget/:id
  * Eintrag bearbeiten.
  * Body: alle Felder optional
@@ -1110,7 +1132,8 @@ router.put('/:id', validateRequest(), (req, res) => {
     const checks = [];
     if (req.body.title    !== undefined) checks.push(['entry_title_invalid', str(req.body.title,    'Title',  { max: MAX_TITLE, required: false })]);
     if (req.body.amount   !== undefined) checks.push(['entry_amount_invalid', num(req.body.amount,   'Amount')]);
-    if (req.body.category !== undefined) checks.push(['entry_category_invalid', oneOf(req.body.category, validCategoryKeys(), 'Category')]);
+    // Eine unveraendert mitgeschickte Kategorie gilt, auch `__unassigned__` einer Bank-Buchung.
+    if (req.body.category !== undefined && req.body.category !== entry.category) checks.push(['entry_category_invalid', oneOf(req.body.category, validCategoryKeys(), 'Category')]);
     if (req.body.date     !== undefined) checks.push(['entry_date_invalid', validateDate(req.body.date,    'Date')]);
     if (req.body.recurrence_rule !== undefined) checks.push(['entry_recurrence_invalid', rrule(req.body.recurrence_rule, 'recurrence_rule')]);
     if (req.body.recurrence_interval !== undefined) checks.push(['entry_recurrence_invalid', oneOf(req.body.recurrence_interval, RECURRENCE_INTERVAL_KEYS, 'Interval')]);
@@ -1183,6 +1206,8 @@ router.put('/:id', validateRequest(), (req, res) => {
     if (subcategory === null) {
       return refuse(res, [refusal('entry_subcategory_invalid', 'Invalid subcategory.')]);
     }
+    // Von Hand gewaehlt hat Vorrang vor jeder Regel (FA-015): nur an Bank-Buchungen, nur bei Aenderung.
+    const categoryByHand = categoryChangedByHand(entry, nextCategory, subcategory);
 
     // Konto-Zuordnung: undefined ⇒ unverändert; null/'' ⇒ Zuordnung entfernen; id ⇒ setzen.
     const accountProvided = req.body.account_id !== undefined;
@@ -1296,7 +1321,8 @@ router.put('/:id', validateRequest(), (req, res) => {
             confirmed_at           = CASE WHEN ? = is_pending THEN confirmed_at WHEN is_pending = 1 THEN ? END,
             recurrence_full_amount = ?,
             visibility             = COALESCE(?, visibility),
-            account_id             = CASE WHEN ? = 1 THEN ? ELSE account_id END
+            account_id             = CASE WHEN ? = 1 THEN ? ELSE account_id END,
+            category_manual        = CASE WHEN ? = 1 THEN 1 ELSE category_manual END
         WHERE id = ?
       `).run(
         title?.trim() || null,
@@ -1314,8 +1340,8 @@ router.put('/:id', validateRequest(), (req, res) => {
         finalPending, confirmationTime(),
         nextFull,
         nextVisibility,
-        accountProvided ? 1 : 0,
-        accountValue,
+        accountProvided ? 1 : 0, accountValue,
+        categoryByHand ? 1 : 0,
         id
       );
 
