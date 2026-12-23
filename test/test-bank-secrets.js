@@ -20,9 +20,9 @@
 import { startFlowHarness, logged } from './bank-flow-harness.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, statSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { tempDir } from './tmp-dir.js';
 import { randomBytes } from 'node:crypto';
 import { FAKE_SECRETS_IN_DATA } from './fake-enablebanking.js';
 import { sealSecret, openSecret, parseSecretKey } from '../server/services/bank/secret-box.ts';
@@ -70,7 +70,7 @@ test('Schlüssel: Hex und base64 mit 32 Byte', () => {
 });
 
 test('Ohne Umgebungsvariable entsteht .secrets/BANK_SECRETS_KEY neben der Datenbank', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'bank-secrets-'));
+  const dir = tempDir('bank-secrets-');
   const log = { info() {}, warn() {} };
   try {
     _resetAutoSecretState();
@@ -214,7 +214,7 @@ test('NFA-009: Testgeheimnisse stehen nicht im Klartext in Datenbankdatei, Siche
   assertNone('Datenbankdatei', dump, secrets);
   assertNone('Datenbankdatei (UTF-16)', database.serialize().toString('utf16le'), secrets.map((x) => x.slice(0, 16)).filter((x) => x.length >= 16));
 
-  const dir = mkdtempSync(join(tmpdir(), 'bank-backup-'));
+  const dir = tempDir('bank-backup-');
   try {
     const file = join(dir, 'backup.db');
     database.prepare('VACUUM INTO ?').run(file);

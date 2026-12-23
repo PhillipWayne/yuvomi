@@ -8,7 +8,8 @@
  * Abhängigkeiten: /api.js, /i18n.js, /settings/components.ts, /components/modal.js
  */
 import { api } from '/api.js';
-import { t, formatDate } from '/i18n.js';
+import { t } from '/i18n.js';
+import { dateText } from '/utils/date-format.ts';
 import { esc, REQUIRED_MARK } from '/utils/html.ts';
 import {
   createInlineError, createRetryState, createStatusSummary, settingRowHtml,
@@ -54,7 +55,7 @@ export function isBankSettingsVisible(user: SettingsRenderParams['user']): boole
 /** Der Tag eines Zeitstempels des Servers ("YYYY-MM-DD ..."), in der Datumsform des Nutzers. */
 export function bankDay(value: string | null | undefined): string {
   const day = String(value ?? '').slice(0, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? formatDate(day) : '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? dateText(day) : '';
 }
 
 /** Satz zu einem Fehler beim Speichern: Feldfehler gehen ans Feld, alles andere in die Zeile darunter. */

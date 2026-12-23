@@ -22,6 +22,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { register } from 'node:module';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+process.env.DB_PATH = ':memory:';
 
 const SERVICE_DIR = new URL('../server/services/bank/', import.meta.url);
 const INSTITUTIONS = new URL('institutions.ts', SERVICE_DIR);
@@ -75,8 +78,8 @@ test('NFA-025: außer institutions.ts kennt kein Code des Servers einen Bankname
       else if (/\.(ts|js)$/.test(entry.name)) files.push(path);
     }
   };
-  walk(SERVICE_DIR.pathname);
-  walk(new URL('../server/routes/budget/', import.meta.url).pathname);
+  walk(fileURLToPath(SERVICE_DIR));
+  walk(fileURLToPath(new URL('../server/routes/budget/', import.meta.url)));
   const others = files.filter((f) => !f.endsWith('/bank/institutions.ts'));
   assert.ok(others.length > 10, 'die Suche sieht den Bank-Code');
   for (const file of others) {

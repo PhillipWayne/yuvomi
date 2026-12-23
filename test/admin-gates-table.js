@@ -139,6 +139,12 @@ export const ROWS = [
     ['POST', '/webdav/trigger', '/webdav/trigger', {}],
   ]),
   // --- calendar sub-routers (mounted without a prefix under /api/v1/calendar)
+  // Zugang des Haushalts zum Bank-Dienst (Einstellungsbereich, nur Administratoren).
+  ...middlewareRows('server/routes/budget/bank.js', '/api/v1/budget', ADMIN_REQUIRED, [
+    ['GET', '/bank/access'],
+    ['PUT', '/bank/access', '/bank/access', {}],
+    ['DELETE', '/bank/access'],
+  ]),
   ...middlewareRows('server/routes/calendar/apple.js', '/api/v1/calendar', ADMIN_REQUIRED, [
     ['POST', '/apple/sync', '/apple/sync', {}],
     ['POST', '/apple/connect', '/apple/connect', {}],

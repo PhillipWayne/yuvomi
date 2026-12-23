@@ -1,4 +1,4 @@
-import { op } from '../helpers.js';
+import { idParam, op } from '../helpers.js';
 
 const json = (/** @type {string} */ name) => ({ 'application/json': { schema: { $ref: `#/components/schemas/${name}` } } });
 const apiError = (/** @type {string} */ description) => ({ description, content: json('ApiError') });
@@ -178,7 +178,7 @@ function bankFlowPaths() {
   };
 }
 
-const BANK_ACCOUNT_ID = { name: 'id', in: 'path', required: true, description: 'Linked account (`budget_bank_accounts.id`, `accounts[].id` of `GET /bank/connections`).', schema: { type: 'integer', minimum: 1 } };
+const BANK_ACCOUNT_ID = idParam('id', 'Linked account (`budget_bank_accounts.id`, `accounts[].id` of `GET /bank/connections`).');
 const OWNER_REASONS = 'Not a positive integer: `400` `bank_account_invalid`; unknown: `404` `bank_account_not_found`; another person\'s account, administrators included: `403` `bank_not_owner`.';
 
 const RULE_ID = { name: 'id', in: 'path', required: true, description: 'Rule id (positive integer).', schema: { type: 'string' } };
@@ -344,7 +344,7 @@ function bankConnectionPaths() {
         summary: 'Undo the automatic match of a booking with a bank transaction',
         stateChanging: true,
         description: 'For whoever may edit the booking. The booking gets back its state before the match (day, booked or expected, visibility) without the bank\'s merchant and remittance; a subscription payment the match renewed is taken back. The bank transaction becomes a booking of its own (origin bank) with the owner and the current visibility of the linked account, and a later fetch neither creates it again nor matches it with the same booking. `data: { entry, created }`, both masked like every booking (no `bank_match_prev`, only `bank_matched`). Unknown booking: `404` `bank_entry_not_found`; not editable: `403` `bank_entry_not_editable`; not matched: `409` `bank_entry_not_matched`; the subscription changed since the match, or the match can no longer be traced: `409` `bank_unmatch_stale`, nothing changes.',
-        params: [{ name: 'id', in: 'path', required: true, description: 'Booking id.', schema: { type: 'integer', minimum: 1 } }],
+        params: [idParam('id', 'Booking id.')],
         responses: {
           200: ok('`data: { entry, created }`'),
           400: { $ref: '#/components/responses/BadRequest' },

@@ -11,7 +11,7 @@
 import test, { after, before, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateKeyPairSync } from 'node:crypto';
@@ -25,6 +25,7 @@ import {
 import {
   FAKE_INSTITUTIONS, FAKE_SECRETS_IN_DATA, checkFakeJwt, startFakeEnableBanking,
 } from './fake-enablebanking.js';
+import { PUBLIC_DIR, appSources } from './app-sources.js';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const CALLBACK = 'https://yuvomi.example/api/v1/budget/bank/callback';
@@ -610,37 +611,30 @@ describe('only B1 knows the API of the service', () => {
   const MARKERS = ['api.enablebanking.com', '/aspsps', 'credit_debit_indicator', 'continuation_key',
     'remittance_information', 'transaction_amount', 'balance_type', 'ENABLEBANKING_API_URL'];
 
-  /** @param {string} dir @returns {string[]} */
-  function codeFiles(dir) {
-    return readdirSync(dir).flatMap((name) => {
-      const full = join(dir, name);
-      if (name === 'node_modules' || name === 'vendor') return [];
-      if (statSync(full).isDirectory()) return codeFiles(full);
-      return /\.(m?js|ts)$/.test(name) ? [full] : [];
-    });
-  }
+  /** @returns {string[]} the code files of the app outside the front end, absolute */
+  const serverSide = () => ['server', 'scripts', 'tools'].flatMap((top) => readdirSync(join(REPO, top), { recursive: true, encoding: 'utf8' })
+    .filter((name) => /\.(m?js|ts)$/.test(name) && !/(^|[\\/])(node_modules|vendor)[\\/]/.test(name))
+    .map((name) => join(REPO, top, name)));
+  /** @returns {string[]} every code file the two guards read, absolute */
+  const codeFiles = () => [...serverSide(), ...appSources().map((file) => join(PUBLIC_DIR, file))];
 
   test('no other app file names an endpoint, a field or the address of the service', () => {
     const offenders = [];
-    for (const top of ['server', 'public', 'scripts', 'tools']) {
-      for (const file of codeFiles(join(REPO, top))) {
-        const rel = relative(REPO, file);
-        if (rel === ADAPTER) continue;
-        const text = readFileSync(file, 'utf8');
-        for (const marker of MARKERS) if (text.includes(marker)) offenders.push(`${rel}: ${marker}`);
-      }
+    for (const file of codeFiles()) {
+      const rel = relative(REPO, file);
+      if (rel === ADAPTER) continue;
+      const text = readFileSync(file, 'utf8');
+      for (const marker of MARKERS) if (text.includes(marker)) offenders.push(`${rel}: ${marker}`);
     }
     assert.deepEqual(offenders, []);
   });
 
   test('only server/services/bank/ imports the adapter', () => {
     const offenders = [];
-    for (const top of ['server', 'public', 'scripts', 'tools']) {
-      for (const file of codeFiles(join(REPO, top))) {
-        const rel = relative(REPO, file);
-        if (rel.startsWith(['server', 'services', 'bank', ''].join(sep))) continue;
-        if (/bank\/providers\//.test(readFileSync(file, 'utf8'))) offenders.push(rel);
-      }
+    for (const file of codeFiles()) {
+      const rel = relative(REPO, file);
+      if (rel.startsWith(['server', 'services', 'bank', ''].join(sep))) continue;
+      if (/bank\/providers\//.test(readFileSync(file, 'utf8'))) offenders.push(rel);
     }
     assert.deepEqual(offenders, []);
   });
