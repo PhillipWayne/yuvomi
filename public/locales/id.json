@@ -1557,6 +1557,9 @@
     },
     "budget": {
         "title": "Anggaran",
+        "bank": {
+            "default_title": "Transaksi bank"
+        },
         "newEntry": "Entri baru",
         "editEntry": "Ubah entri",
         "newEntryFabLabel": "Entri baru",

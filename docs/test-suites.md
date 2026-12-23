@@ -6,6 +6,30 @@ Testinfrastruktur: echtes SQLite, im Speicher oder als Temp-Datei aus `freshTest
 
 Neue Suite - drei Schritte, alle drei Pflicht: (1) `test/test-[module].js` anlegen, (2) `test:[module]`-Skript in `package.json` eintragen, (3) das Skript in die `test`-Kette (`package.json`, Script `test`) einhängen - sonst läuft die Suite weder unter `npm test` noch in CI. Genau so sind fünf Suiten monatelang CI-blind geblieben. Ausnahme: eine Suite, die `puppeteer` oder `test/document-guards-harness.js` importiert, hängt in Schritt 3 statt an `test` am Script `test:document-guards` - `npm run test:suite-chain` weist sie in der `test`-Kette ab. Imports von App-Code (`server/`, `public/`, `tools/`) und Root-Dateien via `../`. Braucht eine Suite Umgebungsvariablen, setzt ihr Script sie ueber den Starter: `node scripts/with-env.mjs DB_PATH=:memory: node --test test/test-x.js` statt `DB_PATH=:memory: node ...` - npm faehrt Scripts unter Windows durch `cmd.exe`, und das kennt keine Praefixe (`npm run test:with-env`).
 
+## Bank-Integration (Sparkassen)
+
+Jede Suite ist zunächst ein Platzhalter mit einem übersprungenen Test (`test.skip`); die Fachlogik füllt sie in späteren Tasks.
+
+```bash
+npm run test:bank-provider  # Vermittlungsdienst-Anbindung (Platzhalter, übersprungen bis zur Fachlogik)
+npm run test:bank-secrets  # Verschlüsselte Zugangsdaten und Kennungen (NFA-009, NFA-010; Platzhalter)
+npm run test:bank-access  # Zugriffsrechte der Bank-Routen (Platzhalter)
+npm run test:bank-link-flow  # Verbindungsablauf mit Weiterleitung und Kontenauswahl (FA-002; Platzhalter)
+npm run test:bank-import  # Umsatzabruf inkl. Leistung 2.000 Umsätze (NFA-006, NFA-008; Platzhalter)
+npm run test:bank-matching  # Zuordnung und Dublettenerkennung von Umsätzen (Platzhalter)
+npm run test:bank-rules  # Eigene Regeln und Kategorien (FA-012, FA-015; Platzhalter)
+npm run test:bank-visibility  # Sichtbarkeit von Bank-Buchungen je Person (Platzhalter)
+npm run test:bank-limits  # Grenzen und Hinweise (FA-021; Platzhalter)
+npm run test:bank-connections  # Verbindungsübersicht und Zustand (FA-022; Platzhalter)
+npm run test:bank-stats  # Statistik inkl. Jahresstatistik mit 20.000 Buchungen (NFA-007; Platzhalter)
+npm run test:bank-other-bank  # Fremde Banken (Nicht-Sparkassen) (Platzhalter)
+npm run test:bank-ui  # Oberflächenmodule der Bank-Integration über `test/test-browser-loader.mjs` (Platzhalter)
+npm run test:bank-browser  # Puppeteer/Chromium gegen Server und Attrappe (AF-1 bis AF-9; Platzhalter), hängt an test:document-guards statt an test (importiert puppeteer)
+npm run check:bank  # Task-Prüfkette: alle test:bank-*, dann test:budget-structure, -visibility, -stats, -plans, -routes-scope, -entries-routes, -accounts, test:ncb, test:i18n, test:i18n-translated, test:openapi-coverage, test:openapi-structure, test:table-ownership, test:schema-baseline, test:migrations-append-only
+```
+
+Chromium für Puppeteer lädt `npm ci` (Installationsschritt von Puppeteer, in `allowScripts` erlaubt) in `~/.cache/puppeteer`; `test:bank-browser` startet es wie der Bestand über `launchBrowser()` (`scripts/lib/chrome-executable.js`) ohne weiteren Download. `check:bank` läuft auch mit `NODE_ENV=production` in der Umgebung; `test:schema-baseline` setzt dafür selbst `NODE_ENV=development` (die Suite liest Warnungen über `console`, der Logger schreibt in Production JSON auf stdout). `npm ci` lässt unter `NODE_ENV=production` dagegen die devDependencies weg - dann `npm ci --include=dev` (siehe README, „Running the checks locally“).
+
 ## Fasten: Journal, Auswertung, Erinnerungen und Dashboard
 
 ```bash

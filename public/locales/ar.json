@@ -1792,6 +1792,9 @@
     },
     "budget": {
         "title": "الميزانية",
+        "bank": {
+            "default_title": "معاملة بنكية"
+        },
         "newEntry": "إدخال جديد",
         "editEntry": "تعديل الإدخال",
         "newEntryFabLabel": "إدخال جديد",

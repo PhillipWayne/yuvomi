@@ -1539,6 +1539,9 @@
     },
     "budget": {
         "title": "Οικονομικά",
+        "bank": {
+            "default_title": "Τραπεζική συναλλαγή"
+        },
         "newEntry": "Νέα εγγραφή",
         "editEntry": "Επεξεργασία εγγραφής",
         "newEntryFabLabel": "Νέα εγγραφή",

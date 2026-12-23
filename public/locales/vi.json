@@ -1539,6 +1539,9 @@
     },
     "budget": {
         "title": "Ngân sách",
+        "bank": {
+            "default_title": "Giao dịch ngân hàng"
+        },
         "newEntry": "Mục nhập mới",
         "editEntry": "Sửa mục nhập",
         "newEntryFabLabel": "Mục nhập mới",

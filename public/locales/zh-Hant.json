@@ -1539,6 +1539,9 @@
     },
     "budget": {
         "title": "預算",
+        "bank": {
+            "default_title": "銀行交易"
+        },
         "newEntry": "新建條目",
         "editEntry": "編輯條目",
         "newEntryFabLabel": "新建條目",

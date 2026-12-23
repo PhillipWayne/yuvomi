@@ -1539,6 +1539,9 @@
     },
     "budget": {
         "title": "Bütçe",
+        "bank": {
+            "default_title": "Banka işlemi"
+        },
         "newEntry": "Yeni Kayıt",
         "editEntry": "Kaydı Düzenle",
         "newEntryFabLabel": "Yeni Kayıt",

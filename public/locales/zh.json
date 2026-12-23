@@ -1539,6 +1539,9 @@
     },
     "budget": {
         "title": "预算",
+        "bank": {
+            "default_title": "银行交易"
+        },
         "newEntry": "新建条目",
         "editEntry": "编辑条目",
         "newEntryFabLabel": "新建条目",

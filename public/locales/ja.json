@@ -1539,6 +1539,9 @@
     },
     "budget": {
         "title": "家計",
+        "bank": {
+            "default_title": "銀行取引"
+        },
         "newEntry": "新しい項目",
         "editEntry": "項目を編集",
         "newEntryFabLabel": "新しい項目",

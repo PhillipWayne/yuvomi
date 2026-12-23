@@ -1539,6 +1539,9 @@
     },
     "budget": {
         "title": "Költségvetés",
+        "bank": {
+            "default_title": "Banki tranzakció"
+        },
         "newEntry": "Új bejegyzés",
         "editEntry": "Bejegyzés szerkesztése",
         "newEntryFabLabel": "Új bejegyzés",

@@ -1539,6 +1539,9 @@
     },
     "budget": {
         "title": "Orçamento",
+        "bank": {
+            "default_title": "Movimento bancário"
+        },
         "newEntry": "Nova entrada",
         "editEntry": "Editar entrada",
         "newEntryFabLabel": "Nova entrada",

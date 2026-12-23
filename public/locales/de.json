@@ -1557,6 +1557,9 @@
     },
     "budget": {
         "title": "Budget",
+        "bank": {
+            "default_title": "Bankumsatz"
+        },
         "newEntry": "Neuer Eintrag",
         "editEntry": "Eintrag bearbeiten",
         "newEntryFabLabel": "Neuer Eintrag",

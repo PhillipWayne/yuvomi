@@ -1539,6 +1539,9 @@
     },
     "budget": {
         "title": "Budget",
+        "bank": {
+            "default_title": "Banktransactie"
+        },
         "newEntry": "Nieuwe boeking",
         "editEntry": "Boeking bewerken",
         "newEntryFabLabel": "Nieuwe boeking",

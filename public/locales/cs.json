@@ -1626,6 +1626,9 @@
     },
     "budget": {
         "title": "Rozpočet",
+        "bank": {
+            "default_title": "Bankovní transakce"
+        },
         "newEntry": "Nový záznam",
         "editEntry": "Upravit záznam",
         "newEntryFabLabel": "Nový záznam",

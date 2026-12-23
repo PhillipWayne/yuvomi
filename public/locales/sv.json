@@ -1539,6 +1539,9 @@
     },
     "budget": {
         "title": "Budget",
+        "bank": {
+            "default_title": "Banktransaktion"
+        },
         "newEntry": "Nytt inlägg",
         "editEntry": "Redigera inlägg",
         "newEntryFabLabel": "Nytt inlägg",

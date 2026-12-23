@@ -1539,6 +1539,9 @@
     },
     "budget": {
         "title": "Budget",
+        "bank": {
+            "default_title": "Bank transaction"
+        },
         "newEntry": "New Entry",
         "editEntry": "Edit Entry",
         "newEntryFabLabel": "New Entry",

@@ -1707,6 +1707,9 @@
     },
     "budget": {
         "title": "Бюджет",
+        "bank": {
+            "default_title": "Банківська операція"
+        },
         "newEntry": "Новий запис",
         "editEntry": "Редагувати запис",
         "newEntryFabLabel": "Новий запис",

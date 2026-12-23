@@ -1539,6 +1539,9 @@
     },
     "budget": {
         "title": "बजट",
+        "bank": {
+            "default_title": "बैंक लेनदेन"
+        },
         "newEntry": "नई प्रविष्टि",
         "editEntry": "प्रविष्टि संपादित करें",
         "newEntryFabLabel": "नई प्रविष्टि",

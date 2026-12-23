@@ -1539,6 +1539,9 @@
     },
     "budget": {
         "title": "Budget",
+        "bank": {
+            "default_title": "Movimento bancario"
+        },
         "newEntry": "Nuova voce",
         "editEntry": "Modifica voce",
         "newEntryFabLabel": "Nuova voce",

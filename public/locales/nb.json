@@ -1539,6 +1539,9 @@
     },
     "budget": {
         "title": "Budsjett",
+        "bank": {
+            "default_title": "Banktransaksjon"
+        },
         "newEntry": "Ny oppføring",
         "editEntry": "Rediger oppføring",
         "newEntryFabLabel": "Ny oppføring",

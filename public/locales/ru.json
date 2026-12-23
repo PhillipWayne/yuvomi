@@ -1707,6 +1707,9 @@
     },
     "budget": {
         "title": "Бюджет",
+        "bank": {
+            "default_title": "Банковская операция"
+        },
         "newEntry": "Новая запись",
         "editEntry": "Редактировать запись",
         "newEntryFabLabel": "Новая запись",

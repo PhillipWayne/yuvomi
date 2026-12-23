@@ -1557,6 +1557,9 @@
     },
     "budget": {
         "title": "بودجه",
+        "bank": {
+            "default_title": "تراکنش بانکی"
+        },
         "newEntry": "مدخل جدید",
         "editEntry": "ویرایش مدخل",
         "newEntryFabLabel": "مدخل جدید",
