@@ -29,7 +29,7 @@ import { renderAccountsPage } from './views/accounts.ts';
 import { renderLoansPage, wireLoanCards, renderLoanPaymentEntry, loanRowTitle, renderLoanTransactions } from './views/loans.ts';
 import { clearBudgetFilters, onBudgetBodyClick, toggleCategoryFilter, toggleSubcategoryFilter, focusFilterResult } from './views/filters.ts';
 import { monthNav, resetSessionFilters, syncCurrentButton, stepPeriod, jumpToCurrentPeriod, changeTab } from './shell/nav.ts';
-import { updateTabs, renderBody, budgetChip } from './views/body.ts';
+import { updateTabs, renderBody, budgetChip, overviewConsentNotices } from './views/body.ts';
 
 // Nur fuer Tests (Muster wie calendar.js/meals.js): der Zeitraum-Kopf und die
 // Sichtbarkeitsregel des „Aktuell"-Resets sind verhaltensgetrieben gepinnt
@@ -75,6 +75,7 @@ const testDoor = {
   renderCategoryBars,
   balanceGlance,
   listToolsMenu,
+  overviewConsentNotices,
   CHART_LEAD,
   syncCurrentButton,
   tabCaps,

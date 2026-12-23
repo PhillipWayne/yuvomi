@@ -698,6 +698,145 @@
 .budget-accounts__toggle:hover { color: var(--color-text-primary); background: var(--color-surface-hover); }
 .budget-accounts__toggle:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: var(--focus-ring-offset); }
 
+/* --------------------------------------------------------
+ * Bankkonto verbinden und Umsaetze abrufen (B14, FA-002, FA-009)
+ *
+ * Zwei Dialoge (dialogs/bank-connect.ts, dialogs/bank-sync.ts) aus den
+ * Bausteinen des Formulars: Auswahlzeilen mit nativen Radios und Haken, je
+ * Bankkonto eine umrandete Gruppe, Fehler als .form-error. Keine eigene
+ * Listenkomponente; die Zeilen umbrechen lange Namen, damit 320px ohne
+ * waagerechtes Scrollen reichen (NFA-003).
+ * -------------------------------------------------------- */
+.budget-bank__step,
+.budget-bank__hint {
+  margin: 0 0 var(--space-2) 0;
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption);
+}
+
+.budget-bank__group {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.budget-bank__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.budget-bank__choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-base);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  hyphenate-limit-chars: 6 4 4;
+  -webkit-hyphenate-limit-before: 4;
+  -webkit-hyphenate-limit-after: 4;
+}
+
+.budget-bank__choice input {
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.budget-bank__choice input:disabled,
+.budget-bank__choice input:disabled + span {
+  cursor: not-allowed;
+  color: var(--color-text-secondary);
+}
+
+.budget-bank__account {
+  min-width: 0;
+  margin: 0 0 var(--space-3) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.budget-bank__account > legend {
+  padding: 0 var(--space-1);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.budget-bank__results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.budget-bank__result {
+  margin: 0 0 var(--space-3) 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  hyphenate-limit-chars: 6 4 4;
+  -webkit-hyphenate-limit-before: 4;
+  -webkit-hyphenate-limit-after: 4;
+}
+
+.budget-bank__result > p {
+  margin: 0 0 var(--space-1) 0;
+}
+
+/* DIE REGELN FUER KATEGORIEN (B14, FA-012): je Regel eine Zeile, Text links,
+ * Knoepfe und Griff rechts; Text und Knoepfe umbrechen (NFA-003). */
+.budget-bank__rules {
+  list-style: none;
+  margin: 0 0 var(--space-3) 0;
+  padding: 0;
+}
+
+.budget-bank__rule {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.budget-bank__rule-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.budget-bank__rule--invalid .budget-bank__rule-text strong {
+  text-decoration: line-through;
+}
+
+/* DIE VERBINDUNGEN IM TAB KONTEN (B14, FA-022): je Sparkasse eine Gruppe, je
+ * Konto eine Zeile aus den Bausteinen oben; die Knoepfe umbrechen (NFA-003). */
+.budget-bank-connections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.budget-bank-connections__title,
+.budget-bank-connection__name {
+  margin: 0;
+  font-size: var(--type-body);
+}
+
+.budget-bank-account__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
 /* .budget-networth ist entfallen: das Nettovermögen ist jetzt eine
  * .metric-card wie jede andere Kennzahl im Modul. */
 
@@ -1469,6 +1608,33 @@ button.budget-bar-row:focus-visible {
  * gekappter Artikelname im Einkauf. */
 /* Kompakt (Telefon, Seitenleiste der Uebersicht): Name und Betrag in der
  * Metazeile, Footnote 13 statt 12 (R21, D4 - 12 ist Badges vorbehalten). */
+.budget-bar-row__label--link {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: var(--type-caption);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--color-border);
+  text-underline-offset: 0.2em;
+}
+
+.budget-bar-row__label--link:hover {
+  color: var(--color-text-primary);
+}
+
+.budget-bar-row__count {
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption);
+  white-space: nowrap;
+}
+
+.budget-stats__by {
+  margin-block-end: var(--space-3);
+}
+
 .budget-bar-row__label {
   font-size: var(--type-caption);
   color: var(--color-text-secondary);
@@ -3543,3 +3709,37 @@ button.budget-entry__title {
 .budget-entry__indicator--transfer { background-color: var(--color-text-secondary); }
 .budget-entry--upcoming .budget-entry__indicator--transfer { color: var(--color-text-secondary); }
 } /* @layer pages */
+
+/* DIE HINWEISE UND DIE PERSOENLICHEN GRENZEN (B14, FA-019 bis FA-022): ein
+ * Hinweis ist eine Zeile aus Symbol, Satz und Knopf; Satz und Knopf umbrechen
+ * (NFA-003). Die Grenzen nutzen die Zeilen des Plans. */
+.budget-notices {
+  list-style: none;
+  margin: 0 0 var(--space-3) 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.budget-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.budget-notice__text {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.budget-limits__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}

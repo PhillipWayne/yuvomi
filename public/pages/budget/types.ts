@@ -55,7 +55,53 @@ export interface BudgetAccount {
   credit_bank?: string | null;
   archived?: number | boolean;
   entry_count?: number;
+  /** The bank link of the account (B13): for every viewer, `is_owner` only for the person who linked it. */
+  bank?: BudgetAccountBank;
   [key: string]: any;
+}
+
+/** `bank` of an account (GET /budget/accounts). */
+interface BudgetAccountBank {
+  linked: boolean;
+  last_sync_at: string | null;
+  is_owner: boolean;
+  disconnected: boolean;
+}
+
+/** GET /budget/bank/status: is the bank integration there, and may accounts be private (FA-001, FA-006). */
+export interface BudgetBankStatus {
+  available: boolean;
+  budget_mode?: string;
+  can_connect?: boolean;
+  private_allowed?: boolean;
+}
+
+/** State of a consent or of a linked account (GET /budget/bank/connections, FA-022). */
+export type BankConnectionState = 'active' | 'expiring' | 'expired' | 'revoked' | 'not_granted';
+
+/** A linked bank account of an own connection. */
+export interface BankConnectionAccount {
+  id: number;
+  name: string | null;
+  iban_last4: string | null;
+  budget_account_id: number;
+  budget_account_name: string;
+  visibility: string;
+  state: BankConnectionState;
+  last_sync_at: string | null;
+  oldest_booking_date: string | null;
+  imported_count: number;
+  bank_balance: number | null;
+  balance_difference: number | null;
+}
+
+/** An own connection with its accounts (GET /budget/bank/connections). */
+export interface BankConnection {
+  id: number;
+  institution: string;
+  valid_until_date: string;
+  state: Exclude<BankConnectionState, 'not_granted'>;
+  accounts: BankConnectionAccount[];
 }
 
 /** One installment of a loan. */
@@ -117,6 +163,11 @@ export interface BudgetPageState {
   prevSummary: BudgetSummary | null;
   loans: BudgetLoans;
   accounts: BudgetAccount[];
+  /** null until GET /budget/bank/status answered, or when it failed: then nothing about banks is offered. */
+  bankStatus: BudgetBankStatus | null;
+  /** The own connections (B14, FA-022); null until loaded or when loading failed (see bankConnectionsFailed). */
+  bankConnections: BankConnection[] | null;
+  bankConnectionsFailed: boolean;
   netWorth: number;
   netWorthInfo: { approx: boolean; ratesAt: string | null; byCurrency: any[] };
   accountFilterId: number | null;
@@ -124,6 +175,10 @@ export interface BudgetPageState {
   accountsShowArchived: boolean;
   categoryFilter: string | null;
   subcategoryFilter: { category: string; key: string } | null;
+  /** Händler der Liste (B14): ein Name oder `__none__`; null = alle. */
+  merchantFilter: string | null;
+  /** Herkunft der Liste (B14, FA-018): selbst erfasst oder von der Bank; null = alle. */
+  originFilter: 'manual' | 'bank' | null;
   activeTab: string;
   loanFilterId: number | null;
   loanStatusFilter: string;

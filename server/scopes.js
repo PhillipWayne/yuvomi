@@ -184,6 +184,12 @@ function moduleForPath(path) {
  *     UND Tokens. Schreibweise und Schlussstrich werden gefaltet, weil Express
  *     beides beim Routen ignoriert (GHSA-cvwj). Mahlzeit -> Einkauf faellt
  *     NICHT darunter: jene Route kippt `on_shopping_list` im Essensplan.
+ *   - `budget-notice-dismiss` (Bankanbindung, Pflichtenheft "Innere
+ *     Schnittstellen": Recht `read`): einen Hinweis auf eine Überschreitung
+ *     für den laufenden Monat ausblenden (FA-021). Die Route schreibt nur eine
+ *     Zeile der anfragenden Person in `budget_limit_dismissals`, nichts am
+ *     Budget selbst; wer den Hinweis lesen darf, darf ihn auch für sich
+ *     ausblenden. Nur POST, fuer Sitzungen UND Tokens, `none` bleibt zu.
  *
  * `pattern`/`flags` sind die Teile eines RegExp als Text, damit die Kopie im
  * Client vergleichbar bleibt; `methods: null` heisst jede Methode.
@@ -212,6 +218,13 @@ const READ_LEVEL_WRITES = Object.freeze([
   Object.freeze({
     id: 'recipe-to-shopping',
     pattern: '^\\/recipes\\/\\d+\\/to-shopping-list\\/?$',
+    flags: 'i',
+    methods: Object.freeze(['POST']),
+    axes: Object.freeze(['session', 'token']),
+  }),
+  Object.freeze({
+    id: 'budget-notice-dismiss',
+    pattern: '^\\/budget\\/limits\\/notices\\/dismiss\\/?$',
     flags: 'i',
     methods: Object.freeze(['POST']),
     axes: Object.freeze(['session', 'token']),

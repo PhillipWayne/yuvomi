@@ -154,9 +154,11 @@ export function openAccountModal(account: BudgetAccount | null = null) {
 
     <div class="modal-panel__footer modal-panel__footer--plain">
       <div class="modal-panel__footer-group modal-panel__footer-group--tight">
-      ${isEdit ? html`<button type="button" class="btn btn--danger-outline" id="am-delete">
+      ${isEdit ? html`${account!.bank?.linked
+        ? html`<p class="form-hint" id="am-delete-linked">${t('budget.bank.errorConnectedDelete')}</p>`
+        : html`<button type="button" class="btn btn--danger-outline" id="am-delete">
         <i data-lucide="trash-2" class="icon-md" aria-hidden="true"></i>${t('common.delete')}
-      </button>
+      </button>`}
       <button class="btn btn--secondary btn--icon" id="am-archive"
               aria-label="${account!.archived ? t('budget.unarchiveAccount') : t('budget.archiveAccount')}"
               title="${account!.archived ? t('budget.unarchiveAccount') : t('budget.archiveAccount')}">
@@ -205,6 +207,13 @@ export function openAccountModal(account: BudgetAccount | null = null) {
 
       panel.querySelector('#am-delete')?.addEventListener('click', async () => {
         if (readOnly()) return;
+        // Verbundenes Konto: der Server lehnt ab (bank_account_connected). Der
+        // Dialog bietet den Knopf gar nicht an; dieser Weg sagt den Satz, statt
+        // "geloescht" zu melden.
+        if (account!.bank?.linked) {
+          showToast(t('budget.bank.errorConnectedDelete'), 'danger');
+          return;
+        }
         // RUECKFRAGE NUR BEI KASKADE (Critique R23, D6): ein Konto MIT Buchungen
         // nimmt ihnen die Kontozuordnung - das benennt der Dialog vorher. Ein
         // leeres Konto geht mit Rueckgaengig: geloescht wird erst, wenn die

@@ -15,11 +15,12 @@ import { installPopoverMenus } from '/utils/popover-menu.ts';
 import { EXPENSES_ONLY_KEY, GROUP_RESPONSIBLE_KEY } from './constants.ts';
 import { state, budgetMod, budgetHooks } from './state.ts';
 import { tabFromQuery, writeTabToUrl } from './tabs.ts';
-import { readOnlyLatch } from './read-only.ts';
+import { readOnly, readOnlyLatch } from './read-only.ts';
 import { currentMonth, setHtml } from './format.ts';
 import { watchHeadFit } from './shell/fit.ts';
 import { loadBudgetMeta, loadMonth, loadAccounts, reportMetaError } from './data.ts';
 import { openEntryReadView } from './dialogs/entry-read.ts';
+import { resumeBankFlow } from './dialogs/bank-connect.ts';
 import { onBudgetBodyClick } from './views/filters.ts';
 import { resetSessionFilters, monthNav, syncCurrentButton, wireNav } from './shell/nav.ts';
 import { renderBody } from './views/body.ts';
@@ -146,6 +147,9 @@ export async function render(container: HTMLElement, { user }: { user?: { access
   renderBody();
   wireNav();
   reportMetaError();
+  // Ruecksprung von der Bank (B14, FA-002): `bank_flow` oeffnet die
+  // Kontenauswahl, `bank_flow_error` den ersten Schritt mit dem Grund.
+  if (user?.access_scope !== 'split_guest') resumeBankFlow(window.location.search, readOnly());
 }
 
 // The calls from a lower part up into a higher one (state.ts, budgetHooks).
