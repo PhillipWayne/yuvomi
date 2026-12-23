@@ -56,6 +56,7 @@ const ENV_SESSION = rnd();
 const FILE_KEY = rnd();
 const EXPLICIT_A = rnd();
 const EXPLICIT_B = rnd();
+const UNREADABLE_KEY = rnd();
 const BANK_KEY = randomBytes(32).toString('hex');
 
 /** Der Start bis auth.js, wie server/index.js ihn importiert; meldet Herkunft und Hash der Werte. */
@@ -300,12 +301,12 @@ test('eine leere gespeicherte Datei bricht ab, statt still neu zu erzeugen', () 
 test('eine unlesbare gespeicherte Datei bricht ab', { skip: RUNS_AS_ROOT && 'root liest jede Datei' }, () => {
   const dir = tempDir('yuvomi-auto-secrets-');
   mkdirSync(join(dir, '.secrets'), { mode: 0o700 });
-  writeFileSync(join(dir, '.secrets', 'DB_ENCRYPTION_KEY'), 'irgendein-schluessel\n', { mode: 0o000 });
+  writeFileSync(join(dir, '.secrets', 'DB_ENCRYPTION_KEY'), `${UNREADABLE_KEY}\n`, { mode: 0o000 });
   try {
     const run = start(dir, { DB_PATH: join(dir, 'yuvomi.db') });
     assert.equal(run.status, 1, run.output);
     assert.match(run.output, /DB_ENCRYPTION_KEY is stored in .+, which cannot be read \(EACCES\)/);
-    assert.ok(!run.output.includes('irgendein-schluessel'));
+    assert.ok(!run.output.includes(UNREADABLE_KEY));
   } finally {
     chmodSync(join(dir, '.secrets', 'DB_ENCRYPTION_KEY'), 0o600);
   }
