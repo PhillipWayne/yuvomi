@@ -291,7 +291,7 @@
 ["paths /api/v1/budget/categories/{key}/subcategories/reorder","ef036066693a7efc29dc313dad5363dd89e000553af202c40667c99824a30c51"],
 ["paths /api/v1/budget/categories/{key}/subcategories/{subKey}","0a54854b64a2f650b1a5bfe1719186ac1e6532a8cfa600a9ce9e31e16ed0c323"],
 ["paths /api/v1/budget/accounts","9dd3a3e5d5671b6cc8ea554d4f7ff5ed52d44c0988db4b4fc8de49dc7d61ffe4"],
-["paths /api/v1/budget/accounts/{id}","5a90ed504f40dc8c7e7f7991a4104eb07a4329ffc25abc0209474b61d0714dd3"],
+["paths /api/v1/budget/accounts/{id}","10a85517c02da3888fa3ad0257a0c1def71c9ea3274303262158edde62ac4728"],
 ["paths /api/v1/budget/loans","a7bfc3e57ec056bbd8e53a6beb1866650221e2dd3a1ecfb45518f89cebcb5a1d"],
 ["paths /api/v1/budget/loans/{id}","44342c9f2f9ee850224cb9171d7f3cc0e83d2f858a71ffa044ffdd5b115012a6"],
 ["paths /api/v1/budget/loans/preview","e03094776ea9ab5e995133771c98269f14211c0b576b98ad951d1d16024be846"],

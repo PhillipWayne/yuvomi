@@ -230,6 +230,8 @@ router.put('/accounts/:id', validateRequest(), async (req, res) => {
  * Haengen danach noch Buchungen daran, die der Aufrufer nicht sieht (fremde
  * private im personal-Modus), bleibt das Konto fuer sie als Huelle stehen
  * (ACCOUNT_SHELL, helpers.js) - die Antwort ist dieselbe 204.
+ * Ein mit einer Bank verbundenes Konto wird mit 409 (reason bank_account_connected)
+ * abgelehnt, bis es ueber DELETE /bank/accounts/:id getrennt ist.
  * Response: 204 No Content
  */
 router.delete('/accounts/:id', validateRequest(), async (req, res) => {
@@ -237,6 +239,13 @@ router.delete('/accounts/:id', validateRequest(), async (req, res) => {
   const filter = budgetFilter(req, 'e', { scoped: false });
   const existing = db.get().prepare('SELECT id, archived FROM budget_accounts WHERE id = ?').get(id);
   if (accountGoneFor(existing, filter)) return res.status(404).json({ error: 'Account not found', code: 404 });
+
+  // Ein verbundenes Konto wird nur ueber die Trennen-Logik (DELETE
+  // /bank/accounts/:id, nur Eigentuemer, Widerruf beim letzten Konto) geloest:
+  // sonst blieben Verbindung und Session ohne Konto zurueck (FA-024, NFA-012, NFA-016).
+  if (db.get().prepare('SELECT 1 FROM budget_bank_accounts WHERE budget_account_id = ? LIMIT 1').get(id)) {
+    return refuse(res, [refusal('bank_account_connected', 'This account is connected to a bank. Disconnect it first.')], 409);
+  }
 
   // Nur SICHTBARE Umbuchungen sperren: eine fremde private Umbuchung haelt
   // die Huelle fest, statt mit 409 zu verraten, dass es sie gibt.

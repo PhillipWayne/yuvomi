@@ -407,6 +407,48 @@ test('NFA-012: Nicht-Eigentümer, auch Administratoren, werden bei PATCH, DELETE
   assert.equal((await call('DELETE', '/bank/accounts/abc')).status, 400);
 });
 
+test('FA-024, NFA-012, NFA-016: ein verbundenes Budget-Konto lässt sich nicht löschen; erst Trennen, dann Löschen ohne Doppel beim erneuten Verbinden', async () => {
+  const { connection_id: connectionId, account_ids: [bankId] } = await connect(['Girokonto']);
+  const session = sessionOf(connectionId);
+  const { budget_account_id: budgetId } = database.prepare('SELECT budget_account_id FROM budget_bank_accounts WHERE id = ?').get(bankId);
+  const before = entriesOn(budgetId).length;
+  assert.ok(before > 0);
+  const registerBefore = count('budget_bank_transactions');
+
+  for (const as of [{ id: OTHER }, { id: ADMIN }, { id: OWNER }]) {
+    const res = await call('DELETE', `/accounts/${budgetId}`, undefined, as);
+    assert.equal(res.status, 409, JSON.stringify(res.body));
+    assert.equal(res.body.reason, 'bank_account_connected');
+  }
+  assert.equal(count('budget_bank_connections'), 1, 'die Verbindung bleibt');
+  assert.equal(count('budget_bank_transactions'), registerBefore, 'das Register bleibt');
+  assert.equal(fake.isRevoked(session), false);
+  assert.equal(entriesOn(budgetId).length, before);
+
+  const other = await call('DELETE', `/bank/accounts/${bankId}`, undefined, { id: OTHER });
+  assert.equal(other.status, 403);
+  assert.equal(count('budget_bank_connections'), 1);
+
+  const off = await call('DELETE', `/bank/accounts/${bankId}`);
+  assert.equal(off.status, 200);
+  assert.deepEqual(off.body.data, { revoked_consent: true, connection_removed: true });
+  assert.equal(fake.isRevoked(session), true, 'beim letzten Konto verbucht die Attrappe einen Widerruf');
+
+  // Erneutes Verbinden derselben IBAN mit demselben Budget-Konto: keine Doppel.
+  const total = bankEntries();
+  const again = await connect(['Girokonto'], { targets: { Girokonto: budgetId } });
+  assert.equal(bankEntries(), total, 'erneutes Verbinden derselben IBAN legt keine Doppel an');
+  assert.equal(entriesOn(budgetId).length, before);
+  assert.equal((await call('DELETE', `/accounts/${budgetId}`)).status, 409, 'wieder verbunden, wieder gesperrt');
+
+  // Nach dem Trennen lässt sich das Konto löschen; es bleibt keine Verbindung ohne Konto.
+  assert.equal((await call('DELETE', `/bank/accounts/${again.account_ids[0]}`)).status, 200);
+  assert.equal((await call('DELETE', `/accounts/${budgetId}`)).status, 204);
+  assert.equal(count('budget_bank_connections'), 0);
+  assert.equal(count('budget_bank_accounts'), 0);
+  assert.deepEqual((await call('GET', '/bank/connections')).body.data, []);
+});
+
 // ---------------------------------------------------------------------------
 // Sichtbarkeit ändern (FA-005)
 // ---------------------------------------------------------------------------
