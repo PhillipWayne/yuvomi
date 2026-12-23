@@ -49,7 +49,7 @@ import { _writeStoredForTest } from '../server/utils/auto-secrets.js';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const url = (rel) => JSON.stringify(pathToFileURL(join(ROOT, rel)).href);
 const PLAINTEXT_HEADER = Buffer.from('SQLite format 3\0', 'binary');
-const NAMES = ['SESSION_SECRET', 'DB_ENCRYPTION_KEY'];
+const NAMES = ['SESSION_SECRET', 'DB_ENCRYPTION_KEY', 'BANK_SECRETS_KEY'];
 const RUNS_AS_ROOT = process.getuid?.() === 0;
 
 /** Der Start bis auth.js, wie server/index.js ihn importiert; meldet Herkunft und Hash der Werte. */
@@ -61,7 +61,7 @@ const PROBE = `
   const auto = await import(${url('server/utils/auto-secrets.js')});
   const hash = (v) => (v ? createHash('sha256').update(v).digest('hex') : null);
   const report = {};
-  for (const name of ['SESSION_SECRET', 'DB_ENCRYPTION_KEY']) {
+  for (const name of ['SESSION_SECRET', 'DB_ENCRYPTION_KEY', 'BANK_SECRETS_KEY']) {
     report[name] = { origin: auto.secretOrigin(name), path: auto.storedSecretPath(name), hash: hash(process.env[name]) };
   }
   report.dbPath = db.getPath();
@@ -146,7 +146,7 @@ test('Bestand mit yuvomi.db ohne Schluessel: kein Schluessel entsteht, Klartext 
   const dbPath = join(dir, 'yuvomi.db');
   seedPlaintext(dbPath);
 
-  const report = started(start(dir, { DB_PATH: dbPath, SESSION_SECRET: 'bestand-secret-aus-der-env-0123456789' }));
+  const report = started(start(dir, { DB_PATH: dbPath, BANK_SECRETS_KEY: 'b'.repeat(64), SESSION_SECRET: 'bestand-secret-aus-der-env-0123456789' }));
   assert.equal(report.DB_ENCRYPTION_KEY.origin, null);
   assert.equal(report.DB_ENCRYPTION_KEY.hash, null, 'kein Schluessel im Prozess');
   assert.equal(report.SESSION_SECRET.origin, 'env');
@@ -180,7 +180,7 @@ test('eigener DB_PATH: .secrets liegt daneben; eine vorhandene Datei dort bekomm
   const existing = join(dir, 'alt', 'haushalt.sqlite');
   mkdirSync(join(dir, 'alt'));
   seedPlaintext(existing);
-  const bestand = started(start(dir, { DB_PATH: existing, SESSION_SECRET: 'bestand-secret-aus-der-env-0123456789' }));
+  const bestand = started(start(dir, { DB_PATH: existing, BANK_SECRETS_KEY: 'b'.repeat(64), SESSION_SECRET: 'bestand-secret-aus-der-env-0123456789' }));
   assert.equal(bestand.DB_ENCRYPTION_KEY.hash, null);
   assert.ok(isPlaintext(existing));
   assert.equal(existsSync(join(dir, 'alt', '.secrets')), false);
@@ -201,6 +201,7 @@ test('ausdruecklich gesetzt oder per _FILE: keine gespeicherte Datei', () => {
   writeFileSync(keyFile, 'schluessel-aus-der-datei-0123456789\n', { mode: 0o600 });
   const report = started(start(dir, {
     DB_PATH: join(dir, 'data', 'yuvomi.db'),
+    BANK_SECRETS_KEY: 'b'.repeat(64),
     SESSION_SECRET: 'ausdruecklich-gesetzt-0123456789abcdef',
     DB_ENCRYPTION_KEY_FILE: keyFile,
   }));
