@@ -363,7 +363,7 @@ export function budgetPaths() {
       delete: op({ summary: 'Delete recurring budget entry series', tag: 'Budget', params: [entryId()], stateChanging: true, responses: answers({ ...NO_CONTENT, 403: NO_RIGHT, 404: ENTRY_NOT_FOUND }) }),
     },
     '/api/v1/budget/stats': {
-      get: op({ summary: 'Get budget statistics for week, month, or year', tag: 'Budget', params: [
+      get: op({ summary: 'Get budget statistics for week, month, or year', tag: 'Budget', description: '`data.byCategory` lists `{ category, income, expenses, total, count }` (`count` is the number of bookings of the category in the period). `data.byMerchant` lists `{ merchant, expenses, count }` over the expenses (amount below 0) of the period, the largest sum first (`expenses` is negative, as in `totals`). Bookings without a merchant are summed under `__none__`; private amounts of other people (\'amount only\' bookings) only under `__private__`. The sums of `byMerchant` and of the expenses in `byCategory` both equal `totals.expenses`.', params: [
         query('range', { type: 'string', enum: [...STATS_RANGES] }, 'The period; `month` without it.'),
         query('anchor', DAY, 'A day `YYYY-MM-DD` inside the period; today without it.'),
         SCOPE,

@@ -164,7 +164,7 @@ export function mayEdit(req, row) {
  * @param {string} alias
  * @returns {{ expr: string, params: number[] }}
  */
-function budgetMerchantExpr(req, alias) {
+export function budgetMerchantExpr(req, alias) {
   const merchant = `CASE WHEN COALESCE(${alias}.merchant, '') = '' THEN '${BUDGET_NONE_CATEGORY}' ELSE ${alias}.merchant END`;
   const mode = getBudgetMode();
   if (mode !== 'personal') return { expr: merchant, params: [] };
