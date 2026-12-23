@@ -100,6 +100,8 @@ export {
   BUDGET_NONE_CATEGORY,
   BUDGET_OBJECT_VISIBILITY_VALUES,
   BUDGET_VISIBILITY_VALUES,
+  bankAccountIsPrivate,
+  bankEntryVisibility,
   budgetDetailsHiddenWhere,
   budgetDetailsVisibleWhere,
   budgetScopeWhere,

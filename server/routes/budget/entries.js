@@ -351,6 +351,7 @@ router.get('/', validateRequest(), (req, res) => {
   // Sammel-Bucket - und der ist hier auch filterbar, damit jede Zeile der
   // Kategorie-Aufschluesselung einen Drilldown hat. Der Bind des Ausdrucks
   // steht an seiner Stelle im WHERE, also VOR dem Vergleichswert.
+  // `__unassigned__` (FA-013) ist keine Zeile in budget_categories, aber filterbar.
   const categoryKey = req.query.category;
   const validCategoryFilter = Boolean(categoryKey)
     && ([BUDGET_MASKED_CATEGORY, BUDGET_UNASSIGNED_CATEGORY, SAVINGS_CHART_CATEGORY].includes(categoryKey) || validCategoryKeys().includes(categoryKey));

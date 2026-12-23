@@ -78,6 +78,28 @@ export const BUDGET_UNASSIGNED_CATEGORY = '__unassigned__';
 export const BUDGET_NONE_CATEGORY = '__none__';
 
 /**
+ * Abbildung privat/geteilt eines verbundenen Bankkontos auf die Stufe seiner
+ * Buchungen (Pflichtenheft, "Abbildung privat/geteilt"): ein privates Konto
+ * entspricht 'shared_amount' ("Nur Betrag"), ein geteiltes 'shared'. Die Stufe
+ * 'private', bei der ein Betrag für andere gar nicht zählt, nutzt die
+ * Bankanbindung nicht - der Kontostand stimmt so für alle. Alles außer
+ * 'shared' gilt als privat: die engere Antwort ist die einzige, die bei einem
+ * unerwarteten Wert keinen Zweck verrät.
+ */
+export function bankEntryVisibility(accountVisibility: unknown): 'shared' | 'shared_amount' {
+  return accountVisibility === 'shared' ? 'shared' : 'shared_amount';
+}
+
+/**
+ * Ist das verbundene Konto privat? Dann kommen beim Abgleich nur Buchungen
+ * seines Eigentümers in Frage (FA-016, A-13 bis A-15), sonst stünden Händler
+ * und Verwendungszweck eines privaten Kontos an einer Buchung, die alle sehen.
+ */
+export function bankAccountIsPrivate(accountVisibility: unknown): boolean {
+  return bankEntryVisibility(accountVisibility) !== 'shared';
+}
+
+/**
  * Liest den Haushalts-Budget-Modus aus sync_config. DB wird injiziert, damit
  * dieses Modul DB-frei/testbar bleibt und alle Call-Sites (budget.js,
  * subscriptions.js, dashboard.js) denselben Wert ohne Drift nutzen (#476/#505).
