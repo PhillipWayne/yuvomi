@@ -173,6 +173,28 @@ export async function loadAccounts() {
   }
 }
 
+/**
+ * Ob die Bank-Anbindung da ist und Konten privat sein duerfen (B14, FA-001,
+ * FA-006). Ein Fehler laesst sie aus: ohne Antwort bietet die Seite keine
+ * Bank-Aktion an, alles andere bleibt, wie es ist.
+ */
+export async function loadBankStatus() {
+  try {
+    const res = await api.get('/budget/bank/status');
+    const data = res.data ?? null;
+    state.bankStatus = data && typeof data === 'object'
+      ? {
+        available: data.available === true,
+        budget_mode: data.budget_mode,
+        can_connect: data.can_connect !== false,
+        private_allowed: data.private_allowed === true,
+      }
+      : null;
+  } catch {
+    state.bankStatus = null;
+  }
+}
+
 export async function loadBudgetMeta() {
   try {
     const res = await api.get('/budget/meta');

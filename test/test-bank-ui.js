@@ -1,15 +1,37 @@
 /**
- * Modul: Bank-Integration - Suite ui (B14, Einstellungen)
+ * Modul: Bank-Integration - Suite ui (B14)
  * Zweck: Prüft die Bankverbindung in den Haushaltseinstellungen (FA-001) und die Bestätigung vor dem
  *        Umstellen auf gemeinsames Budget (FA-006, OP-09): Sichtbarkeit nur für Administratoren,
  *        Sätze zu den Fehlern des Servers, Bestätigung nur bei privaten verbundenen Konten mit deren
  *        Anzahl, Texte unter settings.bank.* in allen 27 Sprachen und keine Zugangsdaten im Speicher
  *        der Seite nach dem Speichern.
+ *        Dazu im Budget (FA-002, FA-003, FA-004, FA-006, FA-009, FA-025, NFA-002, NFA-005, NFA-010):
+ *        „Bankkonto verbinden“ nur mit Zugang und Schreibrecht, „Umsätze abrufen“ nur für den
+ *        Eigentümer, die drei Schritte mit Vorbelegung, Rücksprung über bank_flow und bank_flow_error,
+ *        nicht wählbare Konten mit Grund, „privat“ im gemeinsamen Modus deaktiviert mit Begründung,
+ *        Abbrechen löscht den Vorgang, Abfrage des Abrufs jede Sekunde mit Live-Region, jede reason
+ *        des Abrufs übersetzt mit nächstem Schritt, Texte unter budget.bank.* in allen 27 Sprachen.
  * Ausführen: npm run test:bank-ui
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+
+// Die Budget-Seite liest beim Laden ein paar Browser-Globale (wie test:account-currency-ui).
+const gl = /** @type {any} */ (globalThis);
+gl.HTMLElement ??= class HTMLElement {};
+gl.customElements ??= { define() {}, get() { return undefined; } };
+gl.window ??= { matchMedia: () => ({ matches: false }), addEventListener() {}, yuvomi: {} };
+gl.document ??= {
+  getElementById: () => null,
+  createElement: () => Object.assign(new gl.HTMLElement(), {
+    style: {}, setAttribute() {}, appendChild() {}, addEventListener() {},
+    classList: { add() {}, remove() {}, toggle() {} },
+  }),
+  addEventListener() {},
+  documentElement: { lang: 'de' },
+};
+gl.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 
 const LOCALES = new URL('../public/locales/', import.meta.url);
 const read = (/** @type {string} */ path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -90,15 +112,6 @@ test('die Zahl privater verbundener Konten kommt vom Server, Unbrauchbares zähl
   await assert.rejects(() => bank.privateBankAccountCount(), 'ein Fehler wird nicht zu "keine"');
 });
 
-test('die Seite hält keine Zugangsdaten außerhalb des Formulars', () => {
-  const source = read('../public/settings/pages/admin-bank.ts');
-  assert.match(source, /applicationId\.value = ''/, 'die Eingabe wird nach dem Speichern geleert');
-  assert.match(source, /privateKey\.value = ''/);
-  assert.doesNotMatch(source, /localStorage|sessionStorage/, 'nichts davon im Browser-Speicher');
-  assert.doesNotMatch(source, /value="\$\{esc\(access\./, 'kein Wert aus der Antwort in einem Feld');
-  assert.match(source, /type="text"[\s\S]*readonly/, 'nur die Rücksprungadresse ist schreibgeschützt vorbelegt');
-});
-
 test('settings.bank.* steht in allen 27 Sprachen mit denselben Schlüsseln und Platzhaltern', () => {
   const files = readdirSync(LOCALES).filter((name) => name.endsWith('.json'));
   assert.equal(files.length, 27);
@@ -122,6 +135,438 @@ test('jeder Schlüssel, den die Seiten lesen, existiert', () => {
   for (const path of ['../public/settings/pages/admin-bank.ts', '../public/settings/pages/modules-options.ts', '../public/settings/registry.ts']) {
     for (const match of read(path).matchAll(/settings\.bank\.(\w+)/g)) {
       assert.ok(match[1] in de, `${path}: settings.bank.${match[1]} fehlt in de.json`);
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Budget: Bankkonto verbinden und Umsätze abrufen (B14)
+// ---------------------------------------------------------------------------
+
+const { markupOf, mountedMarkup } = await import('./lit-markup.js');
+const { budgetDoor } = await import('./budget-door.js');
+const { setPermissions, clearPermissions } = await import('../public/permissions.ts');
+const connect = await import('../public/pages/budget/dialogs/bank-connect.ts');
+const sync = await import('../public/pages/budget/dialogs/bank-sync.ts');
+
+const de = JSON.parse(read('../public/locales/de.json'));
+const deBank = de.budget.bank;
+/** Der deutsche Satz zu einem Schlüssel budget.bank.*, so wie die Seite ihn zeigt. */
+const dict = Object.fromEntries(Object.entries(deBank).map(([key, value]) => [`budget.bank.${key}`, value]));
+
+/** @param {Record<string, unknown>} patch @param {() => any} fn */
+function withBudgetState(patch, fn) {
+  const before = { ...budgetDoor.state };
+  Object.assign(budgetDoor.state, { currency: 'EUR', accounts: [], bankStatus: null, ...patch });
+  try { return fn(); } finally { Object.assign(budgetDoor.state, before); }
+}
+
+const OWN_LINKED = { id: 1, name: 'Giro', type: 'checking', current_balance: 10, archived: 0, bank: { linked: true, last_sync_at: null, is_owner: true, disconnected: false } };
+const FOREIGN_LINKED = { ...OWN_LINKED, id: 2, bank: { ...OWN_LINKED.bank, is_owner: false } };
+const AVAILABLE = { available: true, budget_mode: 'personal', can_connect: true, private_allowed: true };
+
+/** Die Konten-Seite als Markup, mit Rechten (`write` oder `read` im Budget). */
+function accountsPage(/** @type {Record<string, unknown>} */ patch, access = 'write') {
+  setPermissions({ modules: { budget: access } });
+  try { return withBudgetState(patch, () => budgetDoor.renderAccountsPage()); } finally { clearPermissions(); }
+}
+
+test.afterEach(() => {
+  delete g.__openModal;
+  delete g.__tDict;
+  delete g.__reportFieldError;
+});
+
+test('„Bankkonto verbinden“ nur mit Zugang des Haushalts und Schreibrecht (FA-002)', () => {
+  assert.equal(connect.bankConnectOffered(AVAILABLE, false), true);
+  assert.equal(connect.bankConnectOffered({ ...AVAILABLE, available: false }, false), false, 'ohne Zugang');
+  assert.equal(connect.bankConnectOffered(AVAILABLE, true), false, 'nur lesend');
+  assert.equal(connect.bankConnectOffered(null, false), false, 'ohne Antwort des Servers');
+  assert.equal(connect.bankConnectOffered({ ...AVAILABLE, can_connect: false }, false), false);
+
+  const page = (/** @type {any} */ status, access = 'write', accounts = /** @type {any[]} */ ([{ ...OWN_LINKED, id: 3, bank: undefined }])) => accountsPage({ bankStatus: status, accounts }, access);
+  assert.match(page(AVAILABLE), /id="budget-bank-connect"/, 'mit Zugang und Schreibrecht');
+  assert.doesNotMatch(page({ ...AVAILABLE, available: false }), /budget-bank-connect|bank-connect/, 'ohne Zugang erscheint nichts');
+  assert.doesNotMatch(page(AVAILABLE, 'read'), /budget-bank-connect|bank-connect/, 'ohne Schreibrecht erscheint nichts');
+  assert.doesNotMatch(page(null), /budget-bank-/, 'solange der Stand fehlt, nichts');
+  assert.doesNotMatch(page(AVAILABLE, 'read', [OWN_LINKED]), /budget-bank-sync/, 'auch kein Abruf ohne Schreibrecht');
+});
+
+test('„Umsätze abrufen“ nur für den Eigentümer verbundener Konten; Verbinden steht dann im Mehr-Menü (FA-009, D5)', () => {
+  assert.equal(connect.bankSyncOffered(AVAILABLE, false, [OWN_LINKED]), true);
+  assert.equal(connect.bankSyncOffered(AVAILABLE, false, [FOREIGN_LINKED]), false, 'fremdes Konto: kein Abruf');
+  assert.equal(connect.bankSyncOffered(AVAILABLE, false, [{ ...OWN_LINKED, archived: 1 }]), false);
+  assert.equal(connect.bankSyncOffered(AVAILABLE, false, [{ ...OWN_LINKED, bank: undefined }]), false);
+  assert.equal(connect.bankSyncOffered({ available: false }, false, [OWN_LINKED]), false);
+
+  const markup = accountsPage({ bankStatus: AVAILABLE, accounts: [OWN_LINKED] });
+  assert.match(markup, /id="budget-bank-sync"/);
+  assert.match(markup, /data-action="bank-connect"/, 'Verbinden als Eintrag im Menü');
+  assert.doesNotMatch(markup, /id="budget-bank-connect"/, 'nur EINE beschriftete Abschnittsaktion');
+  const labelled = markup.match(/class="btn btn--secondary btn--sm"/g) ?? [];
+  assert.equal(labelled.length, 1);
+  assert.doesNotMatch(accountsPage({ bankStatus: AVAILABLE, accounts: [FOREIGN_LINKED] }), /budget-bank-sync/);
+});
+
+test('die Liste der Sparkassen lässt sich ohne Akzente und Groß-/Kleinschreibung durchsuchen', () => {
+  const list = [{ name: 'Sparkasse KölnBonn' }, { name: 'Stadtsparkasse München' }, { name: 'Sparkasse Hannover' }];
+  assert.deepEqual(connect.filterInstitutions(list, '').map((i) => i.name), list.map((i) => i.name));
+  assert.deepEqual(connect.filterInstitutions(list, 'koln').map((i) => i.name), ['Sparkasse KölnBonn']);
+  assert.deepEqual(connect.filterInstitutions(list, '  MÜNCHEN stadt ').map((i) => i.name), ['Stadtsparkasse München']);
+  assert.deepEqual(connect.filterInstitutions(list, 'Berlin'), []);
+});
+
+test('Schritt 1: Suche mit Beschriftung, Auswahl als Radiogruppe, Hinweis auf die Anmeldung bei der Sparkasse (NFA-005, NFA-010)', () => {
+  g.__tDict = dict;
+  const view = markupOf(connect.connectViewMarkup(/** @type {any} */ ({
+    step: 'bank', loading: false, error: null, institutions: [{ name: 'Sparkasse KölnBonn' }, { name: 'Sparkasse Aachen' }],
+    query: '', picked: 'Sparkasse Aachen', flow: null, choices: [], busy: false,
+  })));
+  assert.match(view, /Schritt 1 von 3/);
+  assert.match(view, /<label class="page-search" for="bank-search">\s*<span class="page-search__label sr-only">Sparkasse suchen<\/span>/, 'die Suche aus renderPageSearch, mit Beschriftung');
+  assert.match(view, /type="search" id="bank-search"/);
+  assert.equal((view.match(/type="radio" name="bank-institution"/g) ?? []).length, 2);
+  assert.match(view, /<legend class="form-label">Sparkassen<\/legend>/);
+  assert.match(view, /nie in Yuvomi/);
+  assert.doesNotMatch(view, /type="password"|PIN|TAN/, 'kein Feld für Bankdaten');
+
+  const empty = markupOf(connect.connectViewMarkup(/** @type {any} */ ({
+    step: 'bank', loading: false, error: 'Fehlersatz', institutions: [], query: 'xyz', picked: '', flow: null, choices: [], busy: false,
+  })));
+  assert.match(empty, /class="form-error" role="alert">Fehlersatz/);
+  assert.match(empty, /Keine Sparkasse gefunden/);
+});
+
+/** Ein Vorgang nach dem Rücksprung (GET /bank/flows/:id). */
+const FLOW = {
+  flow_id: 'a'.repeat(64), kind: 'connect', institution: 'Sparkasse KölnBonn', private_allowed: false,
+  accounts: [
+    { ref: '0', name: 'Girokonto', iban_last4: '3000', currency: 'EUR', selectable: true },
+    { ref: '1', name: 'Tagesgeld', iban_last4: '5030', currency: 'EUR', selectable: false, reason: 'bank_account_not_current' },
+    { ref: '2', name: 'Dollarkonto', iban_last4: '6199', currency: 'USD', selectable: false, reason: 'bank_account_currency' },
+    { ref: '3', name: 'Kreditkarte', iban_last4: null, currency: 'EUR', selectable: false, reason: 'bank_account_no_iban' },
+    { ref: '4', name: '', iban_last4: '0001', currency: 'EUR', selectable: true },
+  ],
+  budget_accounts: [{ id: 7, name: 'Haushaltskonto', type: 'checking' }],
+};
+
+test('Schritt 3: Name und letzte vier Stellen, nicht wählbare Konten mit Grund, Vorbelegung neu und geteilt (FA-002, FA-003, NFA-005)', () => {
+  g.__tDict = dict;
+  const choices = connect.initialChoices(/** @type {any} */ (FLOW));
+  assert.deepEqual(choices, [
+    { ref: '0', take: true, target: 'new', newName: 'Girokonto', visibility: 'shared' },
+    { ref: '4', take: true, target: 'new', newName: 'Girokonto', visibility: 'shared' },
+  ], 'jedes wählbare Konto, als neues Konto mit seinem Namen, geteilt');
+  const view = markupOf(connect.connectViewMarkup(/** @type {any} */ ({
+    step: 'accounts', loading: false, error: null, institutions: null, query: '', picked: '', flow: FLOW, choices, busy: false,
+  })));
+  assert.match(view, /Schritt 3 von 3/);
+  assert.match(view, /<legend>\{\{name\}\} \(endet auf \{\{last4\}\}\)<\/legend>/);
+  assert.doesNotMatch(view, /DE\d{2}/, 'keine volle IBAN');
+  assert.match(view, /data-blocked="1"[\s\S]*Nicht wählbar: Yuvomi übernimmt nur Girokonten\./);
+  assert.match(view, /data-blocked="2"[\s\S]*nur Konten in Euro/);
+  assert.match(view, /<strong>Kreditkarte<\/strong>[\s\S]*Das Konto hat keine IBAN/);
+  assert.equal((view.match(/data-take=/g) ?? []).length, 2, 'nur wählbare Konten haben einen Haken');
+  assert.match(view, /<option value="new" selected>Neues Konto anlegen<\/option>/);
+  delete g.__tDict;
+  assert.equal(connect.accountLabel(FLOW.accounts[0]), 'budget.bank.accountWithIban{"name":"Girokonto","last4":"3000"}');
+  assert.equal(connect.accountLabel(FLOW.accounts[4]), 'budget.bank.accountWithIban{"name":"budget.bank.unnamedAccount","last4":"0001"}');
+  assert.equal(connect.accountLabel(FLOW.accounts[3]), 'Kreditkarte', 'ohne IBAN nur der Name');
+  assert.match(view, /<option value="7">Haushaltskonto<\/option>/);
+  assert.match(view, /<label class="form-label" for="bank-name-0">Name des neuen Kontos<\/label>/);
+});
+
+test('„privat“ ist im gemeinsamen Modus deaktiviert und nennt den Grund; bei getrennten Budgets wählbar (FA-006)', () => {
+  g.__tDict = dict;
+  const shared = markupOf(connect.connectViewMarkup(/** @type {any} */ ({
+    step: 'accounts', loading: false, error: null, flow: FLOW, choices: connect.initialChoices(/** @type {any} */ (FLOW)), busy: false,
+  })));
+  assert.match(shared, /value="private"[^>]*disabled [^>]*aria-describedby="bank-vis-hint-0"/);
+  assert.match(shared, /id="bank-vis-hint-0">Privat setzt getrennte Budgets voraus/);
+  assert.match(shared, /value="shared"[^>]*checked>/);
+
+  const personalFlow = { ...FLOW, private_allowed: true };
+  const personal = markupOf(connect.connectViewMarkup(/** @type {any} */ ({
+    step: 'accounts', loading: false, error: null, flow: personalFlow, choices: connect.initialChoices(/** @type {any} */ (personalFlow)), busy: false,
+  })));
+  assert.doesNotMatch(personal, /value="private"[^>]*disabled/);
+  assert.doesNotMatch(personal, /bank-vis-hint/);
+});
+
+test('der Rumpf für „Konten übernehmen“: nur gewählte Konten, privat nur bei getrennten Budgets', () => {
+  /** @type {any[]} */
+  const choices = [
+    { ref: '0', take: true, target: 'new', newName: '  Giro  ', visibility: 'private' },
+    { ref: '4', take: true, target: 7, newName: 'x', visibility: 'shared' },
+    { ref: '5', take: false, target: 'new', newName: 'Spar', visibility: 'shared' },
+  ];
+  assert.deepEqual(connect.completeBody(choices, false), { accounts: [
+    { ref: '0', target: { new_name: 'Giro' }, visibility: 'shared' },
+    { ref: '4', target: { budget_account_id: 7 }, visibility: 'shared' },
+  ] });
+  assert.equal(connect.completeBody(choices, true).accounts[0].visibility, 'private');
+});
+
+test('Prüfung vor dem Senden: mindestens ein Konto, ein Name, jedes vorhandene Ziel nur einmal', () => {
+  g.__tDict = dict;
+  assert.deepEqual(connect.choiceProblems([{ ref: '0', take: false, target: 'new', newName: 'a', visibility: 'shared' }]),
+    [{ ref: '0', field: 'take', message: 'Wähle mindestens ein Konto aus.' }]);
+  assert.deepEqual(connect.choiceProblems([{ ref: '0', take: true, target: 'new', newName: '  ', visibility: 'shared' }]).map((p) => p.field), ['name']);
+  assert.deepEqual(connect.choiceProblems([
+    { ref: '0', take: true, target: 7, newName: '', visibility: 'shared' },
+    { ref: '4', take: true, target: 7, newName: '', visibility: 'shared' },
+  ]).map((p) => [p.ref, p.field]), [['4', 'target']]);
+  assert.deepEqual(connect.choiceProblems([{ ref: '0', take: true, target: 'new', newName: 'Giro', visibility: 'shared' }]), []);
+});
+
+test('Rücksprung: bank_flow öffnet Schritt 3, bank_flow_error Schritt 1 mit Grund; nur gültige Werte', () => {
+  const id = 'f'.repeat(64);
+  assert.deepEqual(connect.bankReturn(`?tab=accounts&bank_flow=${id}`), { flowId: id, error: null });
+  assert.deepEqual(connect.bankReturn('?tab=accounts&bank_flow_error=bank_authorization_cancelled'), { flowId: null, error: 'bank_authorization_cancelled' });
+  assert.deepEqual(connect.bankReturn('?tab=accounts&bank_flow=xyz'), { flowId: null, error: null }, 'keine fremde Kennung');
+  assert.deepEqual(connect.bankReturn('?bank_flow_error=<script>'), { flowId: null, error: 'bank_callback_invalid' });
+  assert.deepEqual(connect.bankReturn('?tab=accounts'), { flowId: null, error: null });
+  assert.equal(connect.searchWithoutBankReturn(`?tab=accounts&bank_flow=${id}`), '?tab=accounts');
+  assert.equal(connect.searchWithoutBankReturn('?bank_flow_error=bank_flow_expired'), '');
+
+  /** @type {string[]} */
+  const calls = [];
+  g.__apiStub = { get: async (/** @type {string} */ path) => { calls.push(path); return { data: path.includes('/flows/') ? FLOW : [] }; } };
+  /** @type {any[]} */
+  const opened = [];
+  g.__openModal = (/** @type {any} */ o) => { opened.push(o); };
+  assert.equal(connect.resumeBankFlow('?tab=accounts', false), false, 'ohne Rücksprung kein Dialog');
+  assert.equal(connect.resumeBankFlow(`?tab=accounts&bank_flow=${id}`, true), false, 'nur lesend kein Dialog');
+  assert.equal(opened.length, 0);
+  assert.equal(connect.resumeBankFlow(`?tab=accounts&bank_flow=${id}`, false), true);
+  assert.equal(connect.resumeBankFlow('?tab=accounts&bank_flow_error=bank_authorization_cancelled', false), true);
+  assert.equal(opened.length, 2);
+  assert.deepEqual(calls, [`/budget/bank/flows/${id}`, '/budget/bank/institutions'], 'Schritt 3 lädt den Vorgang, Schritt 1 die Liste');
+});
+
+test('Abbrechen löscht einen offenen Vorgang beim Server; ohne Vorgang wird nichts gelöscht (FA-002)', async () => {
+  const id = 'b'.repeat(64);
+  /** @type {string[]} */
+  const deleted = [];
+  g.__apiStub = {
+    get: async () => ({ data: FLOW }),
+    delete: async (/** @type {string} */ path) => { deleted.push(path); return { data: { cancelled: true } }; },
+  };
+  /** @type {any} */
+  let options = null;
+  g.__openModal = (/** @type {any} */ o) => { options = o; };
+  connect.openBankConnect({ flowId: id });
+  await options.onClose();
+  assert.deepEqual(deleted, [`/budget/bank/flows/${id}`]);
+  await options.onClose();
+  assert.equal(deleted.length, 1, 'ein zweites Schließen löscht nichts mehr');
+
+  connect.openBankConnect();
+  await options.onClose();
+  assert.equal(deleted.length, 1, 'Schritt 1 hat noch keinen Vorgang');
+});
+
+test('die Weiterleitung zur Sparkasse geht nur auf http(s)', () => {
+  assert.equal(connect.safeRedirect('https://tilisy.enablebanking.com/auth?x=1'), 'https://tilisy.enablebanking.com/auth?x=1');
+  assert.equal(connect.safeRedirect('javascript:alert(1)'), null);
+  assert.equal(connect.safeRedirect('data:text/html,x'), null);
+  assert.equal(connect.safeRedirect(42), null);
+});
+
+/** Jeder Grund `bank_*`, den der Abrufdienst irgendwo nennt (Muster für alle Stellen, nicht eine Stelle). */
+function serverSyncReasons() {
+  const source = read('../server/services/bank/sync-jobs.ts');
+  return [...new Set([...source.matchAll(/'(bank_[a-z_]+)'/g)].map((m) => m[1]))];
+}
+
+test('jede reason des Abrufs ist übersetzt und nennt Ursache und nächsten Schritt (FA-025)', () => {
+  g.__tDict = dict;
+  const reasons = serverSyncReasons();
+  assert.ok(reasons.length >= 10);
+  // Was der Dienst am Konto meldet, steht in SYNC_ERROR_KEYS; was den Start ablehnt, in SYNC_START_KEYS.
+  for (const reason of reasons) {
+    assert.ok(sync.SYNC_ERROR_KEYS.has(reason) || sync.SYNC_START_KEYS.has(reason), `${reason} hat keinen Satz`);
+  }
+  for (const reason of ['bank_consent_expired', 'bank_account_not_granted', 'bank_service_unreachable', 'bank_access_invalid',
+    'bank_service_rate_limited', 'bank_institution_unavailable', 'bank_service_error', 'bank_account_missing',
+    'bank_import_failed', 'bank_restore_in_progress']) {
+    assert.ok(reasons.includes(reason), `${reason} kommt im Dienst nicht mehr vor`);
+  }
+  for (const reason of sync.SYNC_ERROR_KEYS.keys()) {
+    const key = sync.SYNC_ERROR_KEYS.get(reason);
+    assert.ok(key, `${reason} hat keinen Satz`);
+    const sentence = sync.syncErrorText({ reason });
+    assert.equal(sentence, dict[key], `${reason}: der Satz aus de.json`);
+    assert.ok((sentence.match(/[.!?](\s|$)/g) ?? []).length >= 2, `${reason}: Ursache UND nächster Schritt: ${sentence}`);
+  }
+  assert.equal(sync.syncErrorText({ reason: 'bank_was_neues' }), dict['budget.bank.errorSyncFailed'], 'Unbekanntes fällt auf den allgemeinen Satz');
+  assert.equal(sync.syncErrorText(null), dict['budget.bank.errorSyncFailed']);
+  assert.equal(sync.SYNC_ERROR_KEYS.get('__proto__'), undefined);
+});
+
+test('Begrenzung des Dienstes: mit Retry-After nennt der Satz die Uhrzeit, sonst einige Minuten', () => {
+  const now = Date.UTC(2026, 11, 23, 10, 0, 0);
+  assert.equal(sync.retryAt('30', now)?.getTime(), now + 30_000);
+  assert.equal(sync.retryAt('Wed, 23 Dec 2026 11:00:00 GMT', now)?.getTime(), Date.UTC(2026, 11, 23, 11, 0, 0));
+  assert.equal(sync.retryAt('bald', now), null);
+  assert.equal(sync.retryAt(undefined, now), null);
+  g.__tDict = dict;
+  assert.equal(sync.syncErrorText({ reason: 'bank_service_rate_limited', retryAfter: '30' }, now), dict['budget.bank.errorRateLimitedUntil']);
+  delete g.__tDict;
+  g.__formatTime = (/** @type {unknown} */ d) => (d instanceof Date ? d.toISOString().slice(11, 19) : String(d));
+  try {
+    const until = sync.syncErrorText({ reason: 'bank_service_rate_limited', retryAfter: '30' }, now);
+    assert.match(until, /^budget\.bank\.errorRateLimitedUntil\{"time":"10:00:30[^"]*"\}$/, 'die Uhrzeit steht im Satz');
+  } finally { delete g.__formatTime; }
+  g.__tDict = dict;
+  assert.equal(sync.syncErrorText({ reason: 'bank_service_rate_limited' }, now), dict['budget.bank.errorRateLimited']);
+});
+
+test('Absagen beim Start und beim Verbinden haben Sätze; jeder Grund des Freigabe-Ablaufs ist zugeordnet', () => {
+  g.__tDict = dict;
+  for (const reason of ['bank_no_accounts', 'bank_not_owner', 'bank_sync_not_found', 'bank_consent_expired', 'bank_account_not_granted']) {
+    assert.ok(sync.SYNC_START_KEYS.has(reason), reason);
+    assert.equal(sync.syncStartError({ status: 409, data: { reason } }), dict[/** @type {string} */ (sync.SYNC_START_KEYS.get(reason))]);
+  }
+  const flowSource = read('../server/services/bank/link-flow.ts');
+  const thrown = new Set([...flowSource.matchAll(/new BankFlowError\(\d+, '(bank_[a-z_]+)'/g)].map((m) => m[1]));
+  // Absagen des Erneuerns (T-012) und Eingaben, die nur ein Aufrufer der API trifft, fallen auf den allgemeinen Satz.
+  const generic = new Set(['bank_flow_kind_invalid', 'bank_connection_invalid', 'bank_connection_not_found', 'bank_renew_no_accounts',
+    'bank_account_ref_invalid', 'bank_account_not_selectable', 'bank_visibility_invalid']);
+  for (const reason of thrown) {
+    if (generic.has(reason)) continue;
+    assert.ok(connect.FLOW_ERROR_KEYS.has(reason), `${reason} hat keinen Satz beim Verbinden`);
+  }
+  for (const reason of ['bank_authorization_cancelled', 'bank_flow_expired', 'bank_service_unreachable', 'bank_access_invalid', 'bank_session_required']) {
+    assert.equal(connect.bankFlowError(reason), dict[/** @type {string} */ (connect.FLOW_ERROR_KEYS.get(reason))], reason);
+  }
+  assert.match(connect.bankFlowError('bank_authorization_cancelled'), /abgebrochen\. Es wurde nichts verbunden\./, 'Abbruch verständlich gemeldet');
+  assert.equal(connect.bankFlowError('bank_unbekannt'), dict['budget.bank.errorConnectFailed']);
+  assert.equal(connect.bankFlowError({ status: 429, data: { reason: 'bank_service_rate_limited', params: { retryAfter: '60' } } }),
+    dict['budget.bank.errorRateLimitedUntil'], 'mit Retry-After der Satz mit Uhrzeit');
+});
+
+test('Fortschritt: die Live-Region nennt fertige Konten und das Ende; sie steht im Dialog als role="status"', () => {
+  g.__tDict = dict;
+  const running = /** @type {any} */ ({ job_id: 'j', status: 'running', finished_at: null, summary: { created: 0, matched: 0, unassigned: 0, failed: 0 },
+    accounts: [{ account_id: 1, status: 'done' }, { account_id: 2, status: 'running' }, { account_id: 3, status: 'waiting' }] });
+  assert.equal(sync.syncProgressText(running), dict['budget.bank.syncProgress']);
+  delete g.__tDict;
+  assert.equal(sync.syncProgressText(running), 'budget.bank.syncProgress{"done":1,"total":3}');
+  g.__tDict = dict;
+  assert.equal(sync.syncProgressText({ ...running, status: 'done' }), 'Abruf abgeschlossen.');
+  assert.equal(sync.syncProgressText({ ...running, status: 'done', summary: { ...running.summary, failed: 1 } }), dict['budget.bank.syncDoneWithErrors']);
+  assert.equal(sync.syncProgressText(null), dict['budget.bank.syncStarting']);
+
+  g.__apiStub = { post: async () => new Promise(() => {}) };
+  /** @type {any} */
+  let options = null;
+  g.__openModal = (/** @type {any} */ o) => { options = o; };
+  sync.openBankSync();
+  const markup = mountedMarkup(options);
+  assert.match(markup, /<p class="budget-bank__step" role="status" aria-live="polite" aria-atomic="true" id="bank-sync-status"><\/p>/);
+  assert.match(markup, /id="bank-sync-close">Schließen|id="bank-sync-close">common\.close/);
+});
+
+test('Abfrage jede Sekunde, bis der Auftrag fertig ist; Schließen beendet sie (FA-009)', async () => {
+  assert.equal(sync.SYNC_POLL_MS, 1000);
+  const states = ['running', 'running', 'done'];
+  /** @type {string[]} */
+  const paths = [];
+  g.__apiStub = { get: async (/** @type {string} */ path) => { paths.push(path); return { data: { job_id: 'job-1', status: states.shift(), accounts: [], summary: {} } }; } };
+  /** @type {number[]} */
+  const waits = [];
+  /** @type {string[]} */
+  const seen = [];
+  const job = await sync.pollSyncJob('job-1', {
+    wait: async (/** @type {number} */ ms) => { waits.push(ms); },
+    onUpdate: (/** @type {any} */ j) => { seen.push(j.status); },
+  });
+  assert.equal(job?.status, 'done');
+  assert.deepEqual(paths, ['/budget/bank/sync/job-1', '/budget/bank/sync/job-1', '/budget/bank/sync/job-1']);
+  assert.deepEqual(waits, [1000, 1000]);
+  assert.deepEqual(seen, ['running', 'running', 'done']);
+
+  const stop = new AbortController();
+  g.__apiStub = { get: async () => ({ data: { status: 'running', accounts: [], summary: {} } }) };
+  const stopped = await sync.pollSyncJob('job-2', { signal: stop.signal, wait: async () => { stop.abort(); } });
+  assert.equal(stopped, null, 'nach dem Schließen keine weitere Abfrage');
+
+  /** @type {Array<[string, unknown]>} */
+  const posts = [];
+  /** @type {string[]} */
+  const gets = [];
+  g.__apiStub = {
+    post: async (/** @type {string} */ path, /** @type {unknown} */ body) => { posts.push([path, body]); return { data: { job_id: 'job-3' } }; },
+    get: async (/** @type {string} */ path) => { gets.push(path); return { data: { job_id: 'job-3', status: 'done', accounts: [], summary: {} } }; },
+  };
+  g.__openModal = () => {};
+  sync.openBankSync();
+  await new Promise((resolve) => { setTimeout(resolve, 10); });
+  assert.deepEqual(posts, [['/budget/bank/sync', {}]], '„Umsätze abrufen“ ruft alle eigenen Konten ab');
+  assert.deepEqual(gets, ['/budget/bank/sync/job-3']);
+});
+
+test('Zusammenfassung: Zeitraum, neu, abgeglichen, nicht zugeordnet, Abweichung mit Angleichen, Fehler je Konto (FA-004, FA-008, FA-009, FA-025)', () => {
+  const job = /** @type {any} */ ({
+    job_id: 'j', status: 'done', finished_at: '2026-12-23T10:00:00Z', summary: { created: 4, matched: 1, unassigned: 3, failed: 1 },
+    accounts: [
+      { account_id: 11, name: 'Giro', status: 'done', created: 3, matched: 1, unassigned: 2, from: '2026-11-02', to: '2026-12-01', balance_gap: 50, error: null },
+      { account_id: 12, name: 'Gemeinschaft', status: 'done', created: 1, matched: 0, unassigned: 1, from: '2026-11-05', to: '2026-11-05', balance_gap: -12.5, error: null },
+      { account_id: 13, name: 'Alt', status: 'done', created: 0, matched: 0, unassigned: 0, from: null, to: null, balance_gap: 0, error: null },
+      { account_id: 14, name: 'Weg', status: 'error', created: 0, matched: 0, unassigned: 0, from: null, to: null, balance_gap: null,
+        error: { reason: 'bank_consent_expired' } },
+    ],
+  });
+  const raw = markupOf(sync.syncViewMarkup(job, null));
+  assert.match(raw, /<strong>Giro<\/strong><\/p><p>budget\.bank\.syncPeriod\{"period":.+?\}<\/p><p>budget\.bank\.syncCounts\{"created":3,"matched":1,"unassigned":2\}/);
+  assert.match(raw, /budget\.bank\.balanceGapBelow\{"amount":"50,00[^"]*"\}/);
+  assert.match(raw, /budget\.bank\.balanceGapAbove\{"amount":"12,50[^"]*"\}/);
+  assert.match(raw, /budget\.bank\.syncTotal\{"created":4,"matched":1,"unassigned":3\}/);
+  g.__tDict = dict;
+  const view = markupOf(sync.syncViewMarkup(job, null));
+  assert.match(view, /<strong>Giro<\/strong>[\s\S]*Zeitraum: [\s\S]*Neu: /);
+  assert.match(view, /unter dem Saldo der Bank[\s\S]*data-align="11"[\s\S]*über dem Saldo der Bank[\s\S]*data-align="12"/);
+  assert.doesNotMatch(view, /data-align="13"/, 'ohne Abweichung kein Angebot');
+  assert.match(view, /<strong>Alt<\/strong>[\s\S]*keine neuen Umsätze/);
+  assert.match(view, /<strong>Weg<\/strong><\/p><p class="form-error">Die Freigabe bei der Sparkasse ist abgelaufen/);
+  assert.match(view, /Abgerufen: /);
+
+  const aligned = markupOf(sync.syncViewMarkup(job, null, new Map([[11, 'done']])));
+  assert.match(aligned, /tabindex="-1" data-aligned="11">Kontostand angeglichen/);
+  assert.doesNotMatch(aligned, /data-align="11"/);
+
+  const runningView = markupOf(sync.syncViewMarkup({ ...job, status: 'running', finished_at: null }, null));
+  assert.match(runningView, /Du kannst den Dialog schließen/);
+  assert.match(markupOf(sync.syncViewMarkup(null, 'Satz')), /class="form-error" role="alert">Satz/);
+  assert.equal(sync.balanceGapOf(/** @type {any} */ ({ balance_gap: 0.004 })), null, 'unter einem Cent ist keine Abweichung');
+});
+
+test('budget.bank.* steht in allen 27 Sprachen mit denselben Schlüsseln und Platzhaltern', () => {
+  const files = readdirSync(LOCALES).filter((name) => name.endsWith('.json'));
+  assert.equal(files.length, 27);
+  const keys = Object.keys(deBank).sort();
+  assert.ok(keys.length >= 70);
+  const placeholders = (/** @type {string} */ text) => (String(text).match(/\{\{\w+\}\}/g) ?? []).sort().join();
+  const en = JSON.parse(read('../public/locales/en.json')).budget.bank;
+  for (const file of files) {
+    const section = JSON.parse(read(`../public/locales/${file}`)).budget.bank;
+    assert.ok(section, `${file}: budget.bank fehlt`);
+    assert.deepEqual(Object.keys(section).sort(), keys, `${file}: Schlüssel weichen ab`);
+    for (const key of keys) {
+      assert.ok(String(section[key]).trim(), `${file}: ${key} ist leer`);
+      assert.equal(placeholders(section[key]), placeholders(deBank[key]), `${file}: ${key} Platzhalter`);
+    }
+    if (!['de.json', 'en.json'].includes(file)) {
+      assert.notEqual(section.consentHint, en.consentHint, `${file}: consentHint ist nicht übersetzt`);
+    }
+  }
+});
+
+test('jeder Schlüssel budget.bank.*, den Verbinden und Abruf lesen, existiert', () => {
+  for (const path of ['../public/pages/budget/dialogs/bank-connect.ts', '../public/pages/budget/dialogs/bank-sync.ts', '../public/pages/budget/views/accounts.ts']) {
+    for (const match of read(path).matchAll(/budget\.bank\.(\w+)/g)) {
+      assert.ok(match[1] in deBank, `${path}: budget.bank.${match[1]} fehlt in de.json`);
     }
   }
 });

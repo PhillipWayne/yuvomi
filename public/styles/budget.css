@@ -698,6 +698,95 @@
 .budget-accounts__toggle:hover { color: var(--color-text-primary); background: var(--color-surface-hover); }
 .budget-accounts__toggle:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: var(--focus-ring-offset); }
 
+/* --------------------------------------------------------
+ * Bankkonto verbinden und Umsaetze abrufen (B14, FA-002, FA-009)
+ *
+ * Zwei Dialoge (dialogs/bank-connect.ts, dialogs/bank-sync.ts) aus den
+ * Bausteinen des Formulars: Auswahlzeilen mit nativen Radios und Haken, je
+ * Bankkonto eine umrandete Gruppe, Fehler als .form-error. Keine eigene
+ * Listenkomponente; die Zeilen umbrechen lange Namen, damit 320px ohne
+ * waagerechtes Scrollen reichen (NFA-003).
+ * -------------------------------------------------------- */
+.budget-bank__step,
+.budget-bank__hint {
+  margin: 0 0 var(--space-2) 0;
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption);
+}
+
+.budget-bank__group {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.budget-bank__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.budget-bank__choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-base);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  hyphenate-limit-chars: 6 4 4;
+  -webkit-hyphenate-limit-before: 4;
+  -webkit-hyphenate-limit-after: 4;
+}
+
+.budget-bank__choice input {
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.budget-bank__choice input:disabled,
+.budget-bank__choice input:disabled + span {
+  cursor: not-allowed;
+  color: var(--color-text-secondary);
+}
+
+.budget-bank__account {
+  min-width: 0;
+  margin: 0 0 var(--space-3) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.budget-bank__account > legend {
+  padding: 0 var(--space-1);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.budget-bank__results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.budget-bank__result {
+  margin: 0 0 var(--space-3) 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  hyphenate-limit-chars: 6 4 4;
+  -webkit-hyphenate-limit-before: 4;
+  -webkit-hyphenate-limit-after: 4;
+}
+
+.budget-bank__result > p {
+  margin: 0 0 var(--space-1) 0;
+}
+
 /* .budget-networth ist entfallen: das Nettovermögen ist jetzt eine
  * .metric-card wie jede andere Kennzahl im Modul. */
 

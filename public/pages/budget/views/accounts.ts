@@ -8,6 +8,7 @@ import { dateText } from '/utils/date-format.ts';
 import { foreign } from '/utils/lit-draw.ts';
 import type { Markup } from '/utils/lit-draw.ts';
 import { rowMenuHtml } from '/utils/row-action.ts';
+import { popoverMenuHtml } from '/utils/popover-menu.ts';
 import { metricGlanceHtml } from '/utils/metric-glance.ts';
 import { emptyStateHTML } from '/utils/empty-state.ts';
 import { state, budgetMod, budgetHooks } from '../state.ts';
@@ -15,6 +16,8 @@ import { readOnly } from '../read-only.ts';
 import { ACCOUNT_TYPE_ICONS, accountCurrency, accountAccent, accountTypeLabel } from '../accounts.ts';
 import { amountByRole, formatAmount } from '../format.ts';
 import { openAccountModal, openAccountReadView } from '../dialogs/account.ts';
+import { bankConnectOffered, bankSyncOffered, openBankConnect } from '../dialogs/bank-connect.ts';
+import { openBankSync } from '../dialogs/bank-sync.ts';
 import type { BudgetAccount } from '../types.ts';
 
 /**
@@ -30,6 +33,35 @@ function accountBalanceClass(a: BudgetAccount): string {
       ? 'budget-account__balance--negative' : 'budget-account__balance--neutral';
   }
   return a.current_balance! >= 0 ? 'budget-account__balance--positive' : 'budget-account__balance--negative';
+}
+
+/**
+ * DIE BANK-AKTIONEN IM KOPF (B14, FA-002, FA-009). "Bankkonto verbinden" nur
+ * mit Zugang des Haushalts und Schreibrecht, "Umsaetze abrufen" nur fuer den
+ * Eigentuemer verbundener Konten. Nach D5 steht EINE beschriftete
+ * Abschnittsaktion da: wer schon verbunden hat, ruft ab - Verbinden ist dann
+ * die seltene Nebenaktion hinter dem Mehr-Knopf.
+ */
+function bankActionsMarkup(ro: boolean): Markup {
+  const connect = bankConnectOffered(state.bankStatus, ro);
+  const sync = bankSyncOffered(state.bankStatus, ro, state.accounts);
+  if (sync) {
+    return html`
+      <button class="btn btn--secondary btn--sm" id="budget-bank-sync" type="button">
+        <i data-lucide="refresh-cw" class="icon-sm" aria-hidden="true"></i>${t('budget.bank.sync')}
+      </button>
+      ${connect ? foreign(popoverMenuHtml({
+    id: 'budget-bank-menu',
+    label: t('budget.bank.moreActions'),
+    triggerClass: 'btn btn--secondary btn--icon btn--sm budget-section-tools',
+    items: [{ action: 'bank-connect', icon: 'landmark', label: t('budget.bank.connect') }],
+  })) : nothing}`;
+  }
+  if (!connect) return nothing;
+  return html`
+    <button class="btn btn--secondary btn--sm" id="budget-bank-connect" type="button">
+      <i data-lucide="landmark" class="icon-sm" aria-hidden="true"></i>${t('budget.bank.connect')}
+    </button>`;
 }
 
 export function renderAccountsPage(): Markup {
@@ -77,10 +109,11 @@ export function renderAccountsPage(): Markup {
   // Ohne Archiv-Umschalter bleibt keine sichtbare Aktion - die Kopfleiste
   // faellt dann weg, sonst stuende ihr Abstand als 16px-Luecke ueber der Kennzahl.
   const title = html`<h2 class="panel-head__title sr-only">${t('budget.accountsTab')}</h2>`;
+  const bankActions = bankActionsMarkup(ro);
   const header = html`
-    ${archiveToggle !== nothing ? html`<div class="panel-head">
+    ${archiveToggle !== nothing || bankActions !== nothing ? html`<div class="panel-head">
       ${title}
-      <div class="panel-head__actions">${archiveToggle}</div>
+      <div class="panel-head__actions">${archiveToggle}${bankActions}</div>
     </div>` : title}
     `;
   // DAS NETTOVERMOEGEN IST EINE KARTE OBEN, IN JEDER BREITE (R24, E2; Critique
@@ -179,6 +212,9 @@ export function renderAccountsPage(): Markup {
 
 export function wireAccountsPage() {
   budgetMod._container!.querySelector('#budget-add-account-empty')?.addEventListener('click', () => openAccountModal());
+  budgetMod._container!.querySelector('#budget-bank-connect')?.addEventListener('click', () => openBankConnect());
+  budgetMod._container!.querySelector('[data-action="bank-connect"]')?.addEventListener('click', () => openBankConnect());
+  budgetMod._container!.querySelector('#budget-bank-sync')?.addEventListener('click', () => openBankSync());
   budgetMod._container!.querySelector('#budget-toggle-archived')?.addEventListener('click', () => {
     state.accountsShowArchived = !state.accountsShowArchived;
     budgetHooks.renderBody!();

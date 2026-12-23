@@ -351,7 +351,7 @@ export function budgetBankPaths() {
       get: op({
         tag: 'Budget',
         summary: 'Progress and result of a fetch (only the person who started it)',
-        description: '`data: { job_id, status: running|done, started_at, finished_at, accounts: [{ account_id, status: waiting|running|done|error, created, matched, unassigned, from, to, error: { reason, retryAfter? } | null }], summary }`. Poll about once a second. Jobs live in memory and are gone after a restart.',
+        description: '`data: { job_id, status: running|done, started_at, finished_at, accounts: [{ account_id, budget_account_id, name, status: waiting|running|done|error, created, matched, unassigned, from, to, balance_gap, error: { reason, retryAfter? } | null }], summary }`. `balance_gap` is the bank balance minus the balance in Yuvomi after the import (FA-004), null without a bank balance or when the starting balance was just set from it. Per account `error.reason` is one of `bank_consent_expired`, `bank_account_not_granted`, `bank_service_unreachable`, `bank_access_invalid`, `bank_service_rate_limited` (with `retryAfter` when the service sends one), `bank_institution_unavailable`, `bank_service_error`, `bank_account_missing`, `bank_import_failed`, `bank_restore_in_progress`. Poll about once a second. Jobs live in memory and are gone after a restart.',
         params: [{ name: 'jobId', in: 'path', required: true, schema: { type: 'string' } }],
         responses: {
           200: { description: 'Job state in `data`' },

@@ -510,6 +510,26 @@ test('FA-008, FA-009: drei neue Umsätze ergeben "3 neu"; der Erstabruf fragt de
   assert.equal(bankEntries(a.budgetAccountId).length, 3);
 });
 
+test('FA-004: der Auftrag nennt je Konto Namen, Budget-Konto und die Abweichung zum Saldo der Bank', async () => {
+  fake.setTransactions('giro', [raw('G-1', '2026-11-02', '10.00'), raw('G-2', '2026-11-03', '20.00')]);
+  const [a] = await connect(['giro']);
+  const { name } = /** @type {{ name: string }} */ (database.prepare('SELECT name FROM budget_accounts WHERE id = ?').get(a.budgetAccountId));
+  const job = await finished((await call('POST', '/bank/sync', { account_id: a.bankAccountId })).body.data.job_id);
+  const [result] = job.accounts;
+  assert.equal(result.budget_account_id, a.budgetAccountId);
+  assert.equal(result.name, name);
+  // Saldo der Attrappe 1.234,56 €; in Yuvomi 0 € Anfangsbestand und -30 € Umsätze.
+  assert.equal(result.balance_gap, 1264.56);
+
+  database.prepare('UPDATE budget_accounts SET starting_balance = 1264.56 WHERE id = ?').run(a.budgetAccountId);
+  const again = await finished((await call('POST', '/bank/sync', { account_id: a.bankAccountId })).body.data.job_id);
+  assert.equal(again.accounts[0].balance_gap, 0, 'angeglichen ist keine Abweichung mehr');
+
+  const [usd] = await connect(['usd']);
+  const none = await finished((await call('POST', '/bank/sync', { account_id: usd.bankAccountId })).body.data.job_id);
+  assert.equal(none.accounts[0].balance_gap, null, 'ohne Saldo der Bank keine Abweichung');
+});
+
 test('FA-025: Fehler eines von zwei Konten lässt das andere übernehmen', async () => {
   fake.setTransactions('giro', [raw('F-1', '2026-11-02', '10.00')]);
   fake.setTransactions('joint', [raw('F-2', '2026-11-05', '5.00'), raw('F-3', '2026-11-06', '6.00')]);

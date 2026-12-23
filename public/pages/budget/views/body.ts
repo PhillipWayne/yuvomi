@@ -29,7 +29,7 @@ import { viewCurrency, accountName } from '../accounts.ts';
 import { setHtml, formatAmount, isForecastMonth, amountByRole, transferSummary } from '../format.ts';
 import { responsibleFilterLabel, toggleResponsibleFilter } from '../responsible.ts';
 import { watchAsideFit } from '../shell/fit.ts';
-import { reloadMonth, loadBudgetMeta, reportMetaError, loadAccounts, findEntry } from '../data.ts';
+import { reloadMonth, loadBudgetMeta, reportMetaError, loadAccounts, loadBankStatus, findEntry } from '../data.ts';
 import { ledgerSortNote, listToolsMenu } from './ledger-tools.ts';
 import { statementCreditLimit, ledgerStatusText, renderEntries, runLedgerSearch, togglePlanned, categoryFilterLabel } from './ledger.ts';
 import { renderTrend, categoryBlocks, balanceGlance, chartIncomeLine, chartHasMore, chartMoreLabel, chartSummary, renderCategoryBars, renderSubcategoryBreakdowns, toggleCategoryChart, toggleBalanceDetails } from './overview.ts';
@@ -324,7 +324,9 @@ function renderSideTab(body: Element): boolean {
     };
     paint(); // sofort aus dem State (beim Mount geladen)
     // Salden nach zwischenzeitlichen Einträgen frisch ziehen, ohne den Wechsel zu blockieren.
-    loadAccounts().then(() => { if (state.activeTab === 'accounts') paint(); });
+    // Der Stand der Bank-Anbindung (B14) kommt mit: er entscheidet ueber
+    // "Bankkonto verbinden" und "Umsaetze abrufen".
+    Promise.all([loadAccounts(), loadBankStatus()]).then(() => { if (state.activeTab === 'accounts') paint(); });
     return true;
   }
   if (state.activeTab === 'subscriptions') {

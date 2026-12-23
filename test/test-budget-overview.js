@@ -590,6 +590,8 @@ const tapFab = async (page) => {
 
 const PENDING = entryRow({ id: 41, title: 'Stromabschlag', amount: -84.5, category: 'housing', date: '2026-10-03', is_pending: 1 });
 const KONTO = accountRow({ id: 4, name: 'Girokonto', current_balance: 1200 });
+const BANK_STATUS = { data: { available: true, budget_mode: 'shared', can_connect: true, private_allowed: false } };
+const BANK_KONTO = accountRow({ id: 5, name: 'Sparkasse', current_balance: 300, bank: { linked: true, is_owner: true } });
 
 test('Nur-lesen: der Riegel haelt jede schreibende Aktion der Seite auf, laesst die lesenden durch und den Zeilen-Tipp aufs Leseblatt', async () => {
   // Gezeichnet mit Schreibrecht, dann auf `read` gesetzt (ein Rechtewechsel
@@ -664,7 +666,7 @@ test('Nur-lesen: Konten - Bearbeiten weg und gesperrt, Kontoauszug und Archiv-Fi
 
 test('Nur-lesen: jeder schreibende Bedienhaken ohne data-action (WRITE_HOOKS) steht wirklich auf der Seite - und nur mit Schreibrecht', async () => {
   const hooks = String(/** @type {any} */ ((await import('../public/pages/budget/read-only.ts'))).WRITE_HOOKS).split(',').map((s) => s.trim()).sort();
-  assert.deepEqual(hooks, ['#budget-add-account-empty', '#budget-empty-loan', '#budget-manage-categories', '#empty-cta-budget', '[data-edit]'],
+  assert.deepEqual(hooks, ['#budget-add-account-empty', '#budget-bank-connect', '#budget-bank-sync', '#budget-empty-loan', '#budget-manage-categories', '#empty-cta-budget', '[data-edit]'],
     'die Liste selbst: ein Haken, der wegfaellt, waere sonst nur auf der Seite unbewacht');
   /** @type {Set<string>} */
   const seen = new Set();
@@ -674,6 +676,9 @@ test('Nur-lesen: jeder schreibende Bedienhaken ohne data-action (WRITE_HOOKS) st
     { tab: 'accounts', accounts: [KONTO] },
     { tab: 'accounts', accounts: [] },
     { tab: 'loans' },
+    // Die Bank-Anbindung (B14): Verbinden ohne, Abrufen mit eigenem verbundenem Konto.
+    { tab: 'accounts', accounts: [KONTO], answers: { '/budget/bank/status': BANK_STATUS } },
+    { tab: 'accounts', accounts: [BANK_KONTO], answers: { '/budget/bank/status': BANK_STATUS } },
   ];
   for (const state of states) {
     await withBudget({ ...state, access: 'write' }, async (page) => {

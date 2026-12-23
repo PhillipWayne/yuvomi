@@ -20,6 +20,7 @@ export const state: BudgetPageState = {
   prevSummary: null, // Vormonat für Monatsvergleich
   loans:       { loans: [], summary: { active_count: 0, remaining_amount: 0, remaining_installments: 0 } },
   accounts:    [],
+  bankStatus:  null,        // GET /budget/bank/status (B14); null = keine Bank-Aktionen
   netWorth:    0,
   // Naeherung und Teilsummen des Nettovermoegens bei Konten in mehreren
   // Waehrungen (#2302, netWorthSummary in server/routes/budget/helpers.js).

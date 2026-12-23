@@ -55,7 +55,25 @@ export interface BudgetAccount {
   credit_bank?: string | null;
   archived?: number | boolean;
   entry_count?: number;
+  /** The bank link of the account (B13): for every viewer, `is_owner` only for the person who linked it. */
+  bank?: BudgetAccountBank;
   [key: string]: any;
+}
+
+/** `bank` of an account (GET /budget/accounts). */
+interface BudgetAccountBank {
+  linked: boolean;
+  last_sync_at: string | null;
+  is_owner: boolean;
+  disconnected: boolean;
+}
+
+/** GET /budget/bank/status: is the bank integration there, and may accounts be private (FA-001, FA-006). */
+export interface BudgetBankStatus {
+  available: boolean;
+  budget_mode?: string;
+  can_connect?: boolean;
+  private_allowed?: boolean;
 }
 
 /** One installment of a loan. */
@@ -117,6 +135,8 @@ export interface BudgetPageState {
   prevSummary: BudgetSummary | null;
   loans: BudgetLoans;
   accounts: BudgetAccount[];
+  /** null until GET /budget/bank/status answered, or when it failed: then nothing about banks is offered. */
+  bankStatus: BudgetBankStatus | null;
   netWorth: number;
   netWorthInfo: { approx: boolean; ratesAt: string | null; byCurrency: any[] };
   accountFilterId: number | null;

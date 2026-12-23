@@ -45,12 +45,21 @@ type SyncReason =
 type SyncAccountResult = {
   /** budget_bank_accounts.id */
   account_id: number;
+  /** The budget account the bookings go to, and its name (the page names the account). */
+  budget_account_id: number;
+  name: string;
   status: 'waiting' | 'running' | 'done' | 'error';
   created: number;
   matched: number;
   unassigned: number;
   from: string | null;
   to: string | null;
+  /**
+   * Bank balance minus the balance in Yuvomi after the import (FA-004), in
+   * euros; null without a balance from the bank or when the starting balance
+   * was just set from it. The page offers to align a gap that is not 0.
+   */
+  balance_gap: number | null;
   error: { reason: SyncReason; retryAfter?: string } | null;
 };
 
@@ -96,6 +105,8 @@ type StartOptions = {
 
 type AccountRow = {
   id: number;
+  budget_account_id: number;
+  name: string;
   account_ref_enc: string | null;
   last_sync_at: string | null;
   connection_id: number;
@@ -111,10 +122,11 @@ const jobs = new Map<string, Job>();
 
 function listAccounts(db: Db, userId: number, accountId?: number): AccountRow[] {
   const rows = db.prepare(`
-    SELECT ba.id, ba.account_ref_enc, ba.last_sync_at, ba.connection_id, c.owner_id,
+    SELECT ba.id, ba.budget_account_id, a.name, ba.account_ref_enc, ba.last_sync_at, ba.connection_id, c.owner_id,
            c.session_ref_enc, c.consent_valid_until, c.revoked_at
       FROM budget_bank_accounts ba
       JOIN budget_bank_connections c ON c.id = ba.connection_id
+      JOIN budget_accounts a ON a.id = ba.budget_account_id
      WHERE (? IS NULL OR ba.id = ?)
      ORDER BY ba.id
   `).all(accountId ?? null, accountId ?? null) as AccountRow[];
@@ -130,8 +142,27 @@ function consentLapsed(db: Db, row: AccountRow, now: Date): boolean {
   return row.revoked_at !== null || row.consent_valid_until.slice(0, 10) < todayKey(db, now);
 }
 
-function emptyResult(accountId: number): SyncAccountResult {
-  return { account_id: accountId, status: 'waiting', created: 0, matched: 0, unassigned: 0, from: null, to: null, error: null };
+function emptyResult(row: AccountRow): SyncAccountResult {
+  return {
+    account_id: row.id, budget_account_id: row.budget_account_id, name: row.name, status: 'waiting',
+    created: 0, matched: 0, unassigned: 0, from: null, to: null, balance_gap: null, error: null,
+  };
+}
+
+/**
+ * FA-004: bank balance minus the balance in Yuvomi (starting balance plus the
+ * booked bookings up to today, as the starting balance is aligned), in cents
+ * precision.
+ */
+function balanceGap(db: Db, budgetAccountId: number, bankBalance: number, now: Date): number | null {
+  const row = db.prepare(`
+    SELECT a.starting_balance + COALESCE((
+             SELECT SUM(e.amount) FROM budget_entries e WHERE e.account_id = a.id AND e.date <= ? AND e.is_pending = 0
+           ), 0) AS balance
+      FROM budget_accounts a WHERE a.id = ?
+  `).get(todayKey(db, now), budgetAccountId) as { balance: number } | undefined;
+  if (!row) return null;
+  return Math.round((bankBalance - Number(row.balance)) * 100) / 100;
 }
 
 function view(job: Job): SyncJobView {
@@ -203,6 +234,8 @@ async function fetchAndImport(
   result.unassigned = imported.unassigned;
   result.from = imported.from;
   result.to = imported.to;
+  result.balance_gap = balance && !imported.startingBalanceAligned
+    ? balanceGap(db, row.budget_account_id, balance.amount, opts.now ?? new Date()) : null;
 }
 
 async function runAccount(db: Db, row: AccountRow, creds: BankCredentials | null, result: SyncAccountResult, opts: StartOptions) {
@@ -263,7 +296,7 @@ export function startSync(db: Db, userId: number, opts: StartOptions = {}): { jo
     if (consentLapsed(db, rows[0], opts.now ?? new Date())) throw new BankSyncStartError(409, 'bank_consent_expired');
   }
   const job: Job = {
-    id: randomUUID(), userId, startedAt: Date.now(), finishedAt: null, accounts: rows.map((r) => emptyResult(r.id)),
+    id: randomUUID(), userId, startedAt: Date.now(), finishedAt: null, accounts: rows.map((r) => emptyResult(r)),
   };
   jobs.set(job.id, job);
   runDbJob((database) => runJob(database as Db, job, rows, opts)).then((outcome) => {
