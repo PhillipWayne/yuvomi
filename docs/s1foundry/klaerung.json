@@ -1,50 +1,14 @@
 {
   "points": [
     {
-      "topic": "Rollen",
-      "question": "Sie möchten, dass jede Person pro Konto entscheidet, ob es privat ist oder mit dem Haushalt geteilt wird. Im bestehenden Budget kann der Haushalt heute aber insgesamt einstellen, dass alle Mitglieder alle Buchungen sehen. Was soll gelten, wenn ein Haushalt so eingestellt ist und jemand ein Sparkassen-Konto als privat verbindet?",
-      "why": "Die Antwort entscheidet, ob die Wahl „privat“ beim Konto die bestehende Haushaltseinstellung übersteuert oder nur in Haushalten mit getrennten Budgets möglich ist.",
-      "options": [
-        "Ein privates Konto bleibt immer privat, auch wenn der Haushalt „alle sehen alles“ eingestellt hat",
-        "Die Haushaltseinstellung hat Vorrang: Privat verbinden geht nur, wenn der Haushalt getrennte Budgets eingestellt hat",
-        "Beim Verbinden wird die Person gewarnt, dass im Haushalt alle alles sehen, und entscheidet dann selbst"
-      ]
-    },
-    {
-      "topic": "Rollen",
-      "question": "Sie möchten private Konten und zugleich, dass die Umsätze in die Auswertungen des bestehenden Budgets eingehen. Sollen die Umsätze eines privaten Kontos in den Gesamtsummen des Haushalts (z. B. Ausgaben des Monats, Kontostände, Vermögen) mitzählen?",
-      "why": "Das bestehende Budget kann Beträge mitzählen und trotzdem verbergen, wofür das Geld ausgegeben wurde; die Antwort legt fest, welche dieser Stufen ein privates Konto bekommt.",
-      "options": [
-        "Nein, ein privates Konto ist für die anderen vollständig unsichtbar und zählt nirgends mit",
-        "Ja, die Beträge zählen mit, aber Händler, Verwendungszweck und Kategorie bleiben verborgen",
-        "Die Person wählt beim Konto zwischen diesen beiden Stufen"
-      ]
-    },
-    {
-      "topic": "Funktionen",
-      "question": "Die Umsätze sollen zu ganz normalen Buchungen im bestehenden Budget werden. Viele Haushalte haben dort aber schon Buchungen von Hand eingetragen oder feste Zahlungen wie Miete oder Abos als wiederkehrende, erwartete Buchungen angelegt. Was soll passieren, wenn ein übernommener Umsatz zu einer solchen vorhandenen Buchung passt?",
-      "why": "Ohne Regel würden dieselben Ausgaben doppelt gezählt, und die Antwort bestimmt, ob Yuvomi Umsätze mit vorhandenen Buchungen abgleichen muss.",
-      "options": [
-        "Yuvomi erkennt passende Buchungen und verbindet sie automatisch mit dem Umsatz",
-        "Yuvomi schlägt passende Buchungen vor, die Nutzer bestätigen oder lehnen ab",
-        "Kein Abgleich: Für ein verbundenes Konto trägt man nichts mehr von Hand ein, Doppelte löscht man selbst"
-      ]
-    },
-    {
-      "topic": "Funktionen",
-      "question": "Sie wünschen Ausgabengrenzen je Kategorie mit Hinweis bei Überschreitung. Das bestehende Budget kennt bereits einen Monatsplan mit einem Betrag je Kategorie, der aber für den ganzen Haushalt gemeinsam gilt. Wie sollen die Grenzen zu den privaten und geteilten Konten stehen?",
-      "why": "Davon hängt ab, ob der vorhandene gemeinsame Monatsplan genügt oder ob jede Person eigene Grenzen für ihre privaten Konten bekommen muss.",
-      "options": [
-        "Es gibt nur die gemeinsamen Grenzen des Haushalts; sie gelten für die geteilten Konten",
-        "Zusätzlich kann jede Person eigene Grenzen für ihre privaten Konten setzen",
-        "Jede Person hat nur eigene Grenzen, gemeinsame Haushaltsgrenzen braucht es nicht"
-      ]
-    },
-    {
       "topic": "Qualität und Betrieb",
-      "question": "Sie haben angegeben, dass es einen festen Termin gibt, aber noch kein Datum genannt. Bis zu welchem Tag muss die Sparkassen-Integration nutzbar sein, und was hängt an diesem Termin?",
-      "why": "Erst mit dem Datum lässt sich festlegen, welcher Umfang in die erste Ausbaustufe passt und was auf später verschoben werden muss.",
-      "options": []
+      "question": "Sie haben den 25.12.2026 als festen Termin genannt. Das ist in zwei Tagen und fällt auf die Feiertage. Bis dahin lässt sich nicht alles bauen und prüfen, was Sie sich wünschen: Bankverbindung über den Vermittlungsdienst, private und geteilte Konten, eigene Regeln für Kategorien, automatischer Abgleich mit vorhandenen Buchungen und Ausgabengrenzen. Was soll mit dem Termin geschehen?",
+      "why": "Davon hängt ab, ob das Lastenheft den vollen Umfang beschreibt oder eine kleine erste Ausbaustufe für den Termin und den Rest für später.",
+      "options": [
+        "Der Termin bleibt; bis dahin genügt eine erste Stufe: Konto verbinden, Umsätze abrufen und als Buchungen im Budget sehen, alles Weitere später",
+        "Der Termin kann sich verschieben; es soll der volle Umfang auf einmal kommen",
+        "Der Termin war ein Versehen; wir nennen ein anderes Datum"
+      ]
     }
   ]
 }
