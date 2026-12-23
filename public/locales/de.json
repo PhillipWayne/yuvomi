@@ -2197,7 +2197,31 @@
         "transferDefaultTitle": "Umbuchung {{from}} → {{to}}",
         "transferMoreDetailsHint": "Kategorie und Wiederholung",
         "loanMoreDetailsHint": "Titel, Konto, Währung und Notizen",
-        "entryMoreDetailsHint": "Wiederholung, Zuständige und Belege"
+        "entryMoreDetailsHint": "Wiederholung, Zuständige und Belege",
+        "limits": {
+            "title": "Meine Grenzen",
+            "intro": "Setze eigene Grenzen je Ausgabenkategorie. Gezählt werden nur deine Ausgaben des Monats auf deinen eigenen privaten Bankkonten. Nur du siehst sie.",
+            "add": "Grenze setzen",
+            "empty": "Du hast noch keine eigene Grenze gesetzt.",
+            "amountLabel": "Grenze pro Monat",
+            "saved": "Grenze gespeichert",
+            "deleted": "Grenze gelöscht",
+            "overBy": "{{amount}} über der Grenze",
+            "left": "Noch {{amount}} übrig",
+            "dismiss": "Ausblenden",
+            "noticesLabel": "Hinweise zu Grenzen",
+            "consentsLabel": "Hinweise zu Freigaben",
+            "noticeOver": "{{category}}: {{spent}} von {{limit}}, {{over}} überschritten",
+            "consentExpiring": "Freigabe für „{{account}}“ läuft am {{date}} ab.",
+            "consentExpired": "Freigabe für „{{account}}“ ist am {{date}} abgelaufen.",
+            "consentRevoked": "Freigabe für „{{account}}“ wurde widerrufen.",
+            "errorSharedMode": "Eigene Grenzen gibt es nur bei getrennten Budgets. Stelle das Budget in den Einstellungen auf getrennt, um sie zu nutzen.",
+            "errorCategory": "Diese Kategorie kann keine Grenze erhalten. Wähle eine Ausgabenkategorie.",
+            "errorAmount": "Gib einen Betrag über 0 ein.",
+            "errorGone": "Diese Grenze gibt es nicht mehr. Lade die Seite neu.",
+            "saveFailed": "Die Grenze konnte nicht gespeichert werden. Versuche es gleich noch einmal.",
+            "loadFailed": "Deine Grenzen konnten nicht geladen werden. Lade die Seite neu."
+        }
     },
     "settings": {
         "liveFolders": {

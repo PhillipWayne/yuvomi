@@ -2179,7 +2179,31 @@
         "transferDefaultTitle": "Overboeking {{from}} → {{to}}",
         "transferMoreDetailsHint": "Categorie en herhaling",
         "loanMoreDetailsHint": "Titel, rekening, valuta en notities",
-        "entryMoreDetailsHint": "Herhaling, verantwoordelijken en bonnen"
+        "entryMoreDetailsHint": "Herhaling, verantwoordelijken en bonnen",
+        "limits": {
+            "title": "Mijn limieten",
+            "intro": "Stel eigen limieten in per uitgavencategorie. Alleen jouw uitgaven van deze maand op je eigen privérekeningen tellen mee. Alleen jij ziet ze.",
+            "add": "Limiet instellen",
+            "empty": "Je hebt nog geen eigen limiet ingesteld.",
+            "amountLabel": "Limiet per maand",
+            "saved": "Limiet opgeslagen",
+            "deleted": "Limiet verwijderd",
+            "overBy": "{{amount}} boven de limiet",
+            "left": "Nog {{amount}} over",
+            "dismiss": "Verbergen",
+            "noticesLabel": "Meldingen over limieten",
+            "consentsLabel": "Meldingen over machtigingen",
+            "noticeOver": "{{category}}: {{spent}} van {{limit}}, {{over}} overschreden",
+            "consentExpiring": "De machtiging voor ‘{{account}}’ verloopt op {{date}}.",
+            "consentExpired": "De machtiging voor ‘{{account}}’ is verlopen op {{date}}.",
+            "consentRevoked": "De machtiging voor ‘{{account}}’ is ingetrokken.",
+            "errorSharedMode": "Eigen limieten bestaan alleen bij gescheiden budgetten. Zet het budget in de instellingen op gescheiden om ze te gebruiken.",
+            "errorCategory": "Deze categorie kan geen limiet krijgen. Kies een uitgavencategorie.",
+            "errorAmount": "Voer een bedrag boven 0 in.",
+            "errorGone": "Deze limiet bestaat niet meer. Laad de pagina opnieuw.",
+            "saveFailed": "De limiet kon niet worden opgeslagen. Probeer het zo meteen opnieuw.",
+            "loadFailed": "Je limieten konden niet worden geladen. Laad de pagina opnieuw."
+        }
     },
     "settings": {
         "liveFolders": {

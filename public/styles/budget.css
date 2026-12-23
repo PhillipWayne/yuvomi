@@ -3709,3 +3709,37 @@ button.budget-entry__title {
 .budget-entry__indicator--transfer { background-color: var(--color-text-secondary); }
 .budget-entry--upcoming .budget-entry__indicator--transfer { color: var(--color-text-secondary); }
 } /* @layer pages */
+
+/* DIE HINWEISE UND DIE PERSOENLICHEN GRENZEN (B14, FA-019 bis FA-022): ein
+ * Hinweis ist eine Zeile aus Symbol, Satz und Knopf; Satz und Knopf umbrechen
+ * (NFA-003). Die Grenzen nutzen die Zeilen des Plans. */
+.budget-notices {
+  list-style: none;
+  margin: 0 0 var(--space-3) 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.budget-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.budget-notice__text {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.budget-limits__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}

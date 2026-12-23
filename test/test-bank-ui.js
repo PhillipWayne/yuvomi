@@ -1099,3 +1099,162 @@ test('Texte der Regelverwaltung: budget.bank.rule* in allen 27 Sprachen, überse
     if (!['de.json', 'en.json'].includes(file)) assert.notEqual(section.ruleErrorCategory, en.ruleErrorCategory, `${file}: ruleErrorCategory ist nicht übersetzt`);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Persönliche Grenzen und Hinweise (B14, FA-019 bis FA-022)
+// ---------------------------------------------------------------------------
+
+const notices = await import('../public/pages/budget/views/bank-notices.ts');
+const limits = await import('../public/pages/budget/views/personal-limits.ts');
+const { __test: plansView } = await import('../public/pages/budget/plans.ts');
+
+const NOTICE_TOOLS = { categoryLabel: (/** @type {string} */ c) => c.toUpperCase(), formatAmount: (/** @type {number} */ v) => `${v.toFixed(2)} €` };
+const overrun = (/** @type {Record<string, any>} */ patch = {}) => /** @type {any} */ ({ kind: 'household', category: 'food', month: '2026-10', limit: 100, spent: 120, over_by: 20, ...patch });
+const expiring = (/** @type {Record<string, any>} */ patch = {}) => /** @type {any} */ ({
+  kind: 'consent', connection_id: 7, institution: 'Sparkasse', state: 'expiring', valid_until_date: '2026-10-20', accounts: [{ id: 1, name: 'Giro' }], ...patch,
+});
+const LIMIT_TOOLS = { currency: 'EUR', ...NOTICE_TOOLS, expenseCategories: [{ key: 'food' }, { key: 'rent' }, { key: 'misc' }] };
+const limitOf = (/** @type {Record<string, any>} */ patch = {}) => ({ category: 'food', amount: 100, spent: 60, remaining: 40, ratio: 0.6, over: false, dismissed: false, ...patch });
+
+test('Persönliche Grenzen werden im gemeinsamen Modus nicht angeboten und nicht geladen (FA-020)', async () => {
+  const offered = (/** @type {Record<string, unknown>} */ patch) => limits.personalLimitsOffered({ budgetMode: 'personal', readOnly: false, bankAvailable: true, ...patch });
+  assert.equal(offered({}), true);
+  assert.equal(offered({ budgetMode: 'shared' }), false, 'gemeinsames Budget');
+  assert.equal(offered({ readOnly: true }), false, 'nur lesend: der Server verlangt Schreibrecht');
+  assert.equal(offered({ bankAvailable: false }), false, 'ohne Bank-Anbindung');
+
+  /** @type {string[]} */
+  const asked = [];
+  g.__apiStub = {
+    get: async (/** @type {string} */ path) => {
+      asked.push(path);
+      return { data: path.endsWith('/personal') ? { month: '2026-10', limits: [limitOf()] } : { month: '2026-10', limits: [], consents: [] } };
+    },
+  };
+  setPermissions({ modules: { budget: 'write' } });
+  try {
+    for (const [budgetMode, expected] of /** @type {const} */ ([['shared', []], ['personal', ['/budget/limits/personal']]])) {
+      asked.length = 0;
+      Object.assign(plansView.view, { ctx: { budgetMode, bankAvailable: true, currency: 'EUR' } });
+      await plansView.loadLimitState();
+      assert.deepEqual(asked.filter((p) => p.includes('/personal')), expected, `${budgetMode}: Grenzen geladen?`);
+      assert.ok(asked.includes('/budget/limits/notices'), 'die Hinweise kommen in beiden Modi');
+      assert.equal(plansView.view.limits !== null, budgetMode === 'personal');
+    }
+    asked.length = 0;
+    Object.assign(plansView.view, { ctx: { budgetMode: 'personal', bankAvailable: false, currency: 'EUR' } });
+    await plansView.loadLimitState();
+    assert.deepEqual(asked, [], 'ohne Bank-Anbindung keine Anfrage');
+  } finally {
+    clearPermissions();
+    delete g.__apiStub;
+  }
+  const body = read('../public/pages/budget/plans.ts');
+  assert.match(body, /limitsOffered\(\) && d\.isCurrentMonth\s*\?\s*personalLimitsMarkup/, 'der Abschnitt hängt an limitsOffered()');
+});
+
+test('Grenzen: je Kategorie Stand, Rest oder Überschreitung, Bearbeiten und „Grenze setzen“ (FA-020)', () => {
+  const some = markupOf(limits.personalLimitsMarkup({ month: '2026-10', limits: [limitOf(), limitOf({ category: 'rent', amount: 50, spent: 70, remaining: -20, ratio: 1.4, over: true })] }, LIMIT_TOOLS, []));
+  assert.match(some, /data-limit-category="food"[\s\S]*data-limit-category="rent"/);
+  assert.match(some, /budget\.limits\.left\{"amount":"40\.00 €"\}/);
+  assert.match(some, /budget\.limits\.overBy\{"amount":"20\.00 €"\}/);
+  assert.match(some, /data-bank-action="limit-edit" data-limit-category="food"/);
+  assert.match(some, /data-bank-action="limit-add"/, 'noch eine Kategorie ohne Grenze');
+  const all = markupOf(limits.personalLimitsMarkup({ month: '2026-10', limits: [limitOf(), limitOf({ category: 'rent' })] }, { ...LIMIT_TOOLS, expenseCategories: LIMIT_TOOLS.expenseCategories.slice(0, 2) }, []));
+  assert.doesNotMatch(all, /limit-add/, 'alle Kategorien haben eine Grenze');
+  const none = markupOf(limits.personalLimitsMarkup({ month: '2026-10', limits: [] }, LIMIT_TOOLS, []));
+  assert.match(none, /data-limits-empty/);
+  const failed = markupOf(limits.personalLimitsMarkup(null, LIMIT_TOOLS, [], 'Fehler'));
+  assert.match(failed, /role="alert">Fehler/);
+  assert.doesNotMatch(failed, /limit-add|data-limits-empty/);
+});
+
+test('Hinweis „Kategorie: Stand von Grenze, Betrag überschritten“ mit „Ausblenden“; Ablaufhinweis mit „Freigabe erneuern“ (FA-019, FA-022)', () => {
+  const data = { month: '2026-10', limits: [overrun(), overrun({ kind: 'personal', category: 'rent', limit: 50, spent: 70, over_by: 20 })], consents: [expiring()] };
+  const house = markupOf(notices.limitNoticesMarkup(notices.visibleLimitNotices(data, 'household'), NOTICE_TOOLS));
+  assert.match(house, /budget\.limits\.noticeOver\{"category":"FOOD","spent":"120\.00 €","limit":"100\.00 €","over":"20\.00 €"\}/);
+  assert.match(house, /data-notice-dismiss="household" data-notice-category="food" data-notice-month="2026-10"/);
+  assert.doesNotMatch(house, /RENT/, 'die persönliche Grenze gehört zu den persönlichen Grenzen');
+  assert.match(markupOf(notices.limitNoticesMarkup(notices.visibleLimitNotices(data, 'personal'), NOTICE_TOOLS)), /"category":"RENT"/);
+  assert.doesNotMatch(markupOf(notices.limitNoticesMarkup(notices.visibleLimitNotices(data, 'household'), NOTICE_TOOLS, { dismissable: false })), /data-notice-dismiss/, 'in der Zusammenfassung gibt es kein Ausblenden');
+  assert.equal(notices.visibleLimitNotices(null, 'household').length, 0);
+
+  const consent = markupOf(notices.consentNoticesMarkup(data, { readOnly: false }));
+  assert.match(consent, /budget\.limits\.consentExpiring\{"account":"Giro","date":"[^"]+"\}/);
+  assert.match(consent, /data-bank-action="renew" data-bank-id="7"/);
+  assert.doesNotMatch(markupOf(notices.consentNoticesMarkup(data, { readOnly: true })), /data-bank-action/, 'ohne Schreibrecht kein Erneuern');
+  const states = markupOf(notices.consentNoticesMarkup({ ...data, consents: [expiring({ state: 'expired' }), expiring({ state: 'revoked', accounts: [] })] }, { readOnly: false }));
+  assert.match(states, /consentExpired/);
+  assert.match(states, /consentRevoked\{"account":"Sparkasse"/, 'ohne Konto nennt der Satz die Bank');
+  assert.equal(markupOf(notices.consentNoticesMarkup({ ...data, consents: [] }, { readOnly: false })).includes('budget-notice'), false);
+});
+
+test('ein ausgeblendeter Hinweis erscheint im selben Monat nicht wieder (FA-021)', async () => {
+  /** @type {Array<[string, unknown]>} */
+  const posts = [];
+  g.__apiStub = { post: async (/** @type {string} */ path, /** @type {unknown} */ body) => { posts.push([path, body]); return { data: {} }; } };
+  const data = { month: '2026-10', limits: [overrun({ month: '2026-10' }), overrun({ category: 'rent', month: '2026-10' })], consents: [] };
+  /** @type {any} */
+  const button = {
+    dataset: { noticeDismiss: 'household', noticeCategory: 'food', noticeMonth: '2026-10' }, disabled: false,
+    addEventListener(/** @type {string} */ _type, /** @type {() => Promise<void>} */ handler) { this.click = handler; },
+  };
+  let redraws = 0;
+  notices.wireNotices(/** @type {any} */ ({ querySelectorAll: (/** @type {string} */ sel) => (sel.includes('data-notice-dismiss') ? [button] : []) }), () => { redraws += 1; }, () => {});
+  assert.deepEqual(notices.visibleLimitNotices(data, 'household').map((n) => n.category), ['food', 'rent']);
+  await button.click();
+  assert.deepEqual(posts, [['/budget/limits/notices/dismiss', { kind: 'household', category: 'food' }]]);
+  assert.equal(redraws, 1, 'danach wird neu gezeichnet');
+  assert.deepEqual(notices.visibleLimitNotices(data, 'household').map((n) => n.category), ['rent'], 'auch eine noch einlaufende ältere Antwort zeigt ihn nicht');
+  assert.equal(notices.visibleLimitNotices({ ...data, limits: [overrun({ kind: 'personal', month: '2026-10' })] }, 'personal').length, 1, 'die Art zählt: ein anderer Hinweis bleibt');
+  assert.equal(notices.visibleLimitNotices({ month: '2026-11', limits: [overrun({ month: '2026-11' })], consents: [] }, 'household').length, 1, 'im nächsten Monat beginnt die Prüfung neu');
+  g.__apiStub = { post: async () => { throw new Error('offline'); } };
+  const log = console.error;
+  console.error = () => {};
+  const other = { ...button, dataset: { ...button.dataset, noticeCategory: 'rent' }, disabled: false };
+  notices.wireNotices(/** @type {any} */ ({ querySelectorAll: (/** @type {string} */ sel) => (sel.includes('data-notice-dismiss') ? [other] : []) }), () => { redraws += 1; }, () => {});
+  try { await other.click?.call(other); } finally { console.error = log; }
+  assert.equal(redraws, 1, 'ein Fehler zeichnet nicht neu');
+  assert.deepEqual(notices.visibleLimitNotices(data, 'household').map((n) => n.category), ['rent'], 'und blendet nichts aus');
+  delete g.__apiStub;
+});
+
+test('Zusammenfassung des Abrufs: die Hinweise des Starters stehen nach dem Ende darin (FA-021)', () => {
+  const job = (/** @type {Record<string, unknown>} */ patch) => ({
+    job_id: 'j', status: 'done', finished_at: '2026-10-14T10:00:00Z',
+    accounts: [{ account_id: 1, name: 'Giro', status: 'done', created: 1, matched: 0, unassigned: 0, from: '2026-10-01', to: '2026-10-14', error: null }],
+    summary: { created: 1, matched: 0, unassigned: 0, failed: 0 }, notices: [overrun()], ...patch,
+  });
+  withBudgetState({ meta: { expenseCategories: [{ key: 'food', name: 'Essen' }], incomeCategories: [], subcategories: {} } }, () => {
+    const done = markupOf(sync.syncViewMarkup(/** @type {any} */ (job({})), null));
+    assert.match(done, /budget\.limits\.noticeOver/);
+    assert.doesNotMatch(done, /data-notice-dismiss/);
+    assert.doesNotMatch(markupOf(sync.syncViewMarkup(/** @type {any} */ (job({ status: 'running', notices: [] })), null)), /noticeOver/);
+    assert.doesNotMatch(markupOf(sync.syncViewMarkup(/** @type {any} */ (job({ notices: undefined })), null)), /noticeOver/, 'ältere Antworten ohne Hinweise');
+  });
+});
+
+test('Texte: budget.limits.* in allen 27 Sprachen, übersetzt und mit denselben Platzhaltern', () => {
+  const keys = new Set();
+  for (const path of ['../public/pages/budget/views/personal-limits.ts', '../public/pages/budget/views/bank-notices.ts', '../public/pages/budget/plans.ts']) {
+    for (const match of read(path).matchAll(/budget\.limits\.(\w+)/g)) keys.add(match[1]);
+  }
+  for (const key of ['consentExpiring', 'consentExpired', 'consentRevoked']) keys.add(key); // zusammengesetzt aus dem Zustand
+  assert.ok(keys.size >= 20, 'die Quelltexte nennen ihre Schlüssel');
+  const deLimits = de.budget.limits;
+  const en = JSON.parse(read('../public/locales/en.json')).budget.limits;
+  const files = readdirSync(LOCALES).filter((name) => name.endsWith('.json'));
+  assert.equal(files.length, 27);
+  const holders = (/** @type {unknown} */ text) => (String(text).match(/\{\{\w+\}\}/g) ?? []).sort().join();
+  for (const file of files) {
+    const section = JSON.parse(read(`../public/locales/${file}`)).budget.limits;
+    assert.deepEqual(Object.keys(section).sort(), Object.keys(deLimits).sort(), `${file}: Schlüssel weichen ab`);
+    for (const key of keys) {
+      assert.ok(String(section[key] ?? '').trim(), `${file}: ${key} fehlt`);
+      assert.equal(holders(section[key]), holders(deLimits[key]), `${file}: ${key} Platzhalter`);
+    }
+    if (!['de.json', 'en.json'].includes(file)) assert.notEqual(section.title, en.title, `${file}: title ist nicht übersetzt`);
+  }
+  assert.equal(deLimits.noticeOver, '{{category}}: {{spent}} von {{limit}}, {{over}} überschritten');
+  assert.match(deLimits.consentExpiring, /^Freigabe für „\{\{account\}\}“ läuft am \{\{date\}\} ab\.$/);
+});

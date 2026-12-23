@@ -24,6 +24,9 @@ import { errorSentence } from '/utils/friendly-error.ts';
 import { showToast } from '/utils/toast-show.ts';
 import { budgetHooks } from '../state.ts';
 import { formatAmount } from '../format.ts';
+import { categoryLabel } from '../categories.ts';
+import { limitNoticesMarkup } from '../views/bank-notices.ts';
+import type { LimitNotice } from '../views/bank-notices.ts';
 import { loadAccounts, loadBankConnections, reloadMonth } from '../data.ts';
 
 /** Abstand der Abfragen des Fortschritts (Pflichtenheft AF-3: jede Sekunde). */
@@ -52,6 +55,8 @@ export type SyncJob = {
   finished_at: string | null;
   accounts: SyncAccountResult[];
   summary: { created: number; matched: number; unassigned: number; failed: number };
+  /** Die Hinweise des Starters nach dem Abruf (FA-021); leer, solange er läuft. */
+  notices?: LimitNotice[];
 };
 
 type ApiFailure = { status?: number; data?: { reason?: string } | null };
@@ -230,6 +235,7 @@ export function syncViewMarkup(job: SyncJob | null, failure: string | null, alig
       created: job.summary.created, matched: job.summary.matched, unassigned: job.summary.unassigned,
     })}</p>` : nothing}
     <ul class="budget-bank__results">${job.accounts.map((r) => resultMarkup(r, aligned))}</ul>
+    ${done ? limitNoticesMarkup(job.notices ?? [], { categoryLabel, formatAmount: (v: number) => formatAmount(v, 'EUR') }, { dismissable: false }) : nothing}
     ${done ? nothing : html`<p class="budget-bank__hint">${t('budget.bank.syncRunsOn')}</p>`}`;
 }
 

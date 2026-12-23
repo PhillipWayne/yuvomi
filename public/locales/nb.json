@@ -2179,7 +2179,31 @@
         "transferDefaultTitle": "Overføring {{from}} → {{to}}",
         "transferMoreDetailsHint": "Kategori og gjentakelse",
         "loanMoreDetailsHint": "Tittel, konto, valuta og notater",
-        "entryMoreDetailsHint": "Gjentakelse, ansvarlige og kvitteringer"
+        "entryMoreDetailsHint": "Gjentakelse, ansvarlige og kvitteringer",
+        "limits": {
+            "title": "Mine grenser",
+            "intro": "Sett egne grenser per utgiftskategori. Bare dine utgifter denne måneden på dine egne private bankkontoer teller. Bare du ser dem.",
+            "add": "Sett grense",
+            "empty": "Du har ikke satt noen egen grense ennå.",
+            "amountLabel": "Grense per måned",
+            "saved": "Grensen er lagret",
+            "deleted": "Grensen er slettet",
+            "overBy": "{{amount}} over grensen",
+            "left": "{{amount}} igjen",
+            "dismiss": "Skjul",
+            "noticesLabel": "Varsler om grenser",
+            "consentsLabel": "Varsler om samtykker",
+            "noticeOver": "{{category}}: {{spent}} av {{limit}}, {{over}} over",
+            "consentExpiring": "Samtykket for «{{account}}» utløper {{date}}.",
+            "consentExpired": "Samtykket for «{{account}}» utløp {{date}}.",
+            "consentRevoked": "Samtykket for «{{account}}» er trukket tilbake.",
+            "errorSharedMode": "Egne grenser finnes bare med adskilte budsjetter. Sett budsjettet til adskilt i innstillingene for å bruke dem.",
+            "errorCategory": "Denne kategorien kan ikke få en grense. Velg en utgiftskategori.",
+            "errorAmount": "Skriv inn et beløp over 0.",
+            "errorGone": "Denne grensen finnes ikke lenger. Last siden på nytt.",
+            "saveFailed": "Grensen kunne ikke lagres. Prøv igjen om litt.",
+            "loadFailed": "Grensene dine kunne ikke lastes. Last siden på nytt."
+        }
     },
     "settings": {
         "liveFolders": {

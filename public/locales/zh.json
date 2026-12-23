@@ -2179,7 +2179,31 @@
         "transferDefaultTitle": "转账 {{from}} → {{to}}",
         "transferMoreDetailsHint": "类别与重复",
         "loanMoreDetailsHint": "标题、账户、货币和备注",
-        "entryMoreDetailsHint": "重复、负责人和收据"
+        "entryMoreDetailsHint": "重复、负责人和收据",
+        "limits": {
+            "title": "我的限额",
+            "intro": "按支出类别设置你自己的限额。只统计你本月在自己私人银行账户上的支出，只有你能看到。",
+            "add": "设置限额",
+            "empty": "你还没有设置自己的限额。",
+            "amountLabel": "每月限额",
+            "saved": "限额已保存",
+            "deleted": "限额已删除",
+            "overBy": "超出限额 {{amount}}",
+            "left": "还剩 {{amount}}",
+            "dismiss": "隐藏",
+            "noticesLabel": "限额提醒",
+            "consentsLabel": "授权提醒",
+            "noticeOver": "{{category}}：限额 {{limit}}，已用 {{spent}}，超出 {{over}}",
+            "consentExpiring": "“{{account}}”的授权将于 {{date}} 到期。",
+            "consentExpired": "“{{account}}”的授权已于 {{date}} 到期。",
+            "consentRevoked": "“{{account}}”的授权已被撤销。",
+            "errorSharedMode": "只有分开预算时才有个人限额。请在设置中将预算改为分开后再使用。",
+            "errorCategory": "该类别不能设置限额。请选择支出类别。",
+            "errorAmount": "请输入大于 0 的金额。",
+            "errorGone": "该限额已不存在。请刷新页面。",
+            "saveFailed": "无法保存限额。请稍后再试。",
+            "loadFailed": "无法加载你的限额。请刷新页面。"
+        }
     },
     "settings": {
         "liveFolders": {

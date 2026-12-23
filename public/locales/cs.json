@@ -2270,7 +2270,31 @@
         "transferDefaultTitle": "Převod {{from}} → {{to}}",
         "transferMoreDetailsHint": "Kategorie a opakování",
         "loanMoreDetailsHint": "Název, účet, měna a poznámky",
-        "entryMoreDetailsHint": "Opakování, odpovědní a účtenky"
+        "entryMoreDetailsHint": "Opakování, odpovědní a účtenky",
+        "limits": {
+            "title": "Moje limity",
+            "intro": "Nastavte si vlastní limity podle kategorie výdajů. Počítají se jen vaše výdaje za měsíc z vašich soukromých bankovních účtů. Vidíte je jen vy.",
+            "add": "Nastavit limit",
+            "empty": "Zatím jste nenastavili žádný vlastní limit.",
+            "amountLabel": "Limit na měsíc",
+            "saved": "Limit uložen",
+            "deleted": "Limit smazán",
+            "overBy": "{{amount}} nad limitem",
+            "left": "Zbývá {{amount}}",
+            "dismiss": "Skrýt",
+            "noticesLabel": "Upozornění na limity",
+            "consentsLabel": "Upozornění na oprávnění",
+            "noticeOver": "{{category}}: {{spent}} z {{limit}}, překročeno o {{over}}",
+            "consentExpiring": "Oprávnění pro „{{account}}“ vyprší {{date}}.",
+            "consentExpired": "Oprávnění pro „{{account}}“ vypršelo {{date}}.",
+            "consentRevoked": "Oprávnění pro „{{account}}“ bylo odvoláno.",
+            "errorSharedMode": "Vlastní limity existují jen při oddělených rozpočtech. Nastavte rozpočet v nastavení jako oddělený, abyste je mohli používat.",
+            "errorCategory": "Tato kategorie nemůže mít limit. Vyberte kategorii výdajů.",
+            "errorAmount": "Zadejte částku větší než 0.",
+            "errorGone": "Tento limit už neexistuje. Načtěte stránku znovu.",
+            "saveFailed": "Limit se nepodařilo uložit. Zkuste to za chvíli znovu.",
+            "loadFailed": "Vaše limity se nepodařilo načíst. Načtěte stránku znovu."
+        }
     },
     "settings": {
         "liveFolders": {

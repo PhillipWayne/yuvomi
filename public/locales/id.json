@@ -2197,7 +2197,31 @@
         "transferDefaultTitle": "Pemindahan dana {{from}} → {{to}}",
         "transferMoreDetailsHint": "Kategori dan pengulangan",
         "loanMoreDetailsHint": "Judul, akun, mata uang, dan catatan",
-        "entryMoreDetailsHint": "Pengulangan, penanggung jawab, dan struk"
+        "entryMoreDetailsHint": "Pengulangan, penanggung jawab, dan struk",
+        "limits": {
+            "title": "Batas saya",
+            "intro": "Atur batas Anda sendiri per kategori pengeluaran. Hanya pengeluaran Anda bulan ini di rekening bank pribadi Anda yang dihitung. Hanya Anda yang melihatnya.",
+            "add": "Atur batas",
+            "empty": "Anda belum mengatur batas sendiri.",
+            "amountLabel": "Batas per bulan",
+            "saved": "Batas disimpan",
+            "deleted": "Batas dihapus",
+            "overBy": "{{amount}} di atas batas",
+            "left": "Sisa {{amount}}",
+            "dismiss": "Sembunyikan",
+            "noticesLabel": "Pemberitahuan tentang batas",
+            "consentsLabel": "Pemberitahuan tentang izin",
+            "noticeOver": "{{category}}: {{spent}} dari {{limit}}, melebihi {{over}}",
+            "consentExpiring": "Izin untuk “{{account}}” berakhir pada {{date}}.",
+            "consentExpired": "Izin untuk “{{account}}” berakhir pada {{date}}.",
+            "consentRevoked": "Izin untuk “{{account}}” telah dicabut.",
+            "errorSharedMode": "Batas pribadi hanya ada pada anggaran terpisah. Ubah anggaran menjadi terpisah di pengaturan untuk menggunakannya.",
+            "errorCategory": "Kategori ini tidak bisa diberi batas. Pilih kategori pengeluaran.",
+            "errorAmount": "Masukkan jumlah di atas 0.",
+            "errorGone": "Batas ini sudah tidak ada. Muat ulang halaman.",
+            "saveFailed": "Batas tidak dapat disimpan. Coba lagi sebentar lagi.",
+            "loadFailed": "Batas Anda tidak dapat dimuat. Muat ulang halaman."
+        }
     },
     "settings": {
         "liveFolders": {

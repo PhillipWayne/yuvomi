@@ -2179,7 +2179,31 @@
         "transferDefaultTitle": "轉帳 {{from}} → {{to}}",
         "transferMoreDetailsHint": "類別與重複",
         "loanMoreDetailsHint": "標題、帳戶、貨幣與備註",
-        "entryMoreDetailsHint": "重複、負責人與收據"
+        "entryMoreDetailsHint": "重複、負責人與收據",
+        "limits": {
+            "title": "我的限額",
+            "intro": "依支出類別設定你自己的限額。只計算你本月在自己私人銀行帳戶上的支出，只有你看得到。",
+            "add": "設定限額",
+            "empty": "你還沒有設定自己的限額。",
+            "amountLabel": "每月限額",
+            "saved": "限額已儲存",
+            "deleted": "限額已刪除",
+            "overBy": "超出限額 {{amount}}",
+            "left": "還剩 {{amount}}",
+            "dismiss": "隱藏",
+            "noticesLabel": "限額提醒",
+            "consentsLabel": "授權提醒",
+            "noticeOver": "{{category}}：限額 {{limit}}，已用 {{spent}}，超出 {{over}}",
+            "consentExpiring": "「{{account}}」的授權將於 {{date}} 到期。",
+            "consentExpired": "「{{account}}」的授權已於 {{date}} 到期。",
+            "consentRevoked": "「{{account}}」的授權已被撤銷。",
+            "errorSharedMode": "只有分開預算時才有個人限額。請在設定中將預算改為分開後再使用。",
+            "errorCategory": "此類別不能設定限額。請選擇支出類別。",
+            "errorAmount": "請輸入大於 0 的金額。",
+            "errorGone": "此限額已不存在。請重新整理頁面。",
+            "saveFailed": "無法儲存限額。請稍後再試。",
+            "loadFailed": "無法載入你的限額。請重新整理頁面。"
+        }
     },
     "settings": {
         "liveFolders": {

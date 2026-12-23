@@ -303,14 +303,21 @@ function renderSideTab(body: Element): boolean {
   }
   if (state.activeTab === 'plan') {
     setHtml(body, html`<div class="budget-tab-panel page-scrollport budget-tab-panel--reading budget-tab-panel--plan" data-scroll-port="budget" id="budget-plan-panel"></div>`);
-    renderPlans(body.querySelector('#budget-plan-panel'), {
-      user: budgetMod._user, currency: state.currency, month: state.month,
-      budgetMode: state.budgetMode, scope: state.scope,
-      formatAmount, categoryLabel,
-      expenseCategories: expenseCategories(),
-      // Identitaetsfarbe je Kategorie wie in Uebersicht und Statistik (D9).
-      categoryColor: (category: string) => categoryColor(categoryColors(state.summary?.byCategory), category),
-      categoryTexture: (category: string) => categoryTexture(categoryColors(state.summary?.byCategory), category),
+    const planPanel = body.querySelector<HTMLElement>('#budget-plan-panel');
+    // Der Bank-Status entscheidet ueber Grenzen und Hinweise; er wird hier
+    // geladen, auch wenn der Tab Konten nie geoeffnet wurde.
+    loadBankStatus().then(() => {
+      if (state.activeTab !== 'plan' || !planPanel?.isConnected) return;
+      return renderPlans(planPanel, {
+          user: budgetMod._user, currency: state.currency, month: state.month,
+          budgetMode: state.budgetMode, scope: state.scope,
+          formatAmount, categoryLabel,
+          expenseCategories: expenseCategories(),
+          bankAvailable: state.bankStatus?.available === true,
+          // Identitaetsfarbe je Kategorie wie in Uebersicht und Statistik (D9).
+          categoryColor: (category: string) => categoryColor(categoryColors(state.summary?.byCategory), category),
+          categoryTexture: (category: string) => categoryTexture(categoryColors(state.summary?.byCategory), category),
+      });
     }).catch((err) => console.error('[Budget] plans render error:', err));
     return true;
   }

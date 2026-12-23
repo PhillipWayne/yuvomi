@@ -2179,7 +2179,31 @@
         "transferDefaultTitle": "振替 {{from}} → {{to}}",
         "transferMoreDetailsHint": "カテゴリと繰り返し",
         "loanMoreDetailsHint": "タイトル、口座、通貨、メモ",
-        "entryMoreDetailsHint": "繰り返し、担当者、領収書"
+        "entryMoreDetailsHint": "繰り返し、担当者、領収書",
+        "limits": {
+            "title": "自分の上限",
+            "intro": "支出カテゴリごとに自分の上限を設定します。対象は、自分の非公開の銀行口座での今月の支出だけです。自分だけに表示されます。",
+            "add": "上限を設定",
+            "empty": "自分の上限はまだ設定されていません。",
+            "amountLabel": "月ごとの上限",
+            "saved": "上限を保存しました",
+            "deleted": "上限を削除しました",
+            "overBy": "上限を{{amount}}超えています",
+            "left": "残り{{amount}}",
+            "dismiss": "非表示にする",
+            "noticesLabel": "上限に関するお知らせ",
+            "consentsLabel": "承認に関するお知らせ",
+            "noticeOver": "{{category}}：{{limit}}のうち{{spent}}、{{over}}超過",
+            "consentExpiring": "「{{account}}」の承認は{{date}}に期限切れになります。",
+            "consentExpired": "「{{account}}」の承認は{{date}}に期限切れになりました。",
+            "consentRevoked": "「{{account}}」の承認は取り消されました。",
+            "errorSharedMode": "自分の上限は、予算を分けている場合のみ使えます。使うには、設定で予算を「分ける」に切り替えてください。",
+            "errorCategory": "このカテゴリには上限を設定できません。支出カテゴリを選んでください。",
+            "errorAmount": "0より大きい金額を入力してください。",
+            "errorGone": "この上限はもうありません。ページを再読み込みしてください。",
+            "saveFailed": "上限を保存できませんでした。しばらくしてからもう一度お試しください。",
+            "loadFailed": "上限を読み込めませんでした。ページを再読み込みしてください。"
+        }
     },
     "settings": {
         "liveFolders": {

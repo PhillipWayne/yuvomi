@@ -2179,7 +2179,31 @@
         "transferDefaultTitle": "Transfer {{from}} → {{to}}",
         "transferMoreDetailsHint": "Category and repeat",
         "loanMoreDetailsHint": "Title, account, currency and notes",
-        "entryMoreDetailsHint": "Repeat, responsible and receipts"
+        "entryMoreDetailsHint": "Repeat, responsible and receipts",
+        "limits": {
+            "title": "My limits",
+            "intro": "Set your own limits per expense category. Only your spending this month on your own private bank accounts counts. Only you can see them.",
+            "add": "Set limit",
+            "empty": "You have not set a limit of your own yet.",
+            "amountLabel": "Limit per month",
+            "saved": "Limit saved",
+            "deleted": "Limit deleted",
+            "overBy": "{{amount}} over the limit",
+            "left": "{{amount}} left",
+            "dismiss": "Hide",
+            "noticesLabel": "Notices about limits",
+            "consentsLabel": "Notices about authorisations",
+            "noticeOver": "{{category}}: {{spent}} of {{limit}}, {{over}} over",
+            "consentExpiring": "Authorisation for “{{account}}” expires on {{date}}.",
+            "consentExpired": "Authorisation for “{{account}}” expired on {{date}}.",
+            "consentRevoked": "Authorisation for “{{account}}” was revoked.",
+            "errorSharedMode": "Personal limits only exist with separate budgets. Switch the budget to separate in the settings to use them.",
+            "errorCategory": "This category cannot have a limit. Pick an expense category.",
+            "errorAmount": "Enter an amount above 0.",
+            "errorGone": "This limit no longer exists. Reload the page.",
+            "saveFailed": "The limit could not be saved. Try again in a moment.",
+            "loadFailed": "Your limits could not be loaded. Reload the page."
+        }
     },
     "settings": {
         "liveFolders": {

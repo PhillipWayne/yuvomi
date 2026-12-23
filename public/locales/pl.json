@@ -2373,7 +2373,31 @@
         "transferDefaultTitle": "Przelew {{from}} → {{to}}",
         "transferMoreDetailsHint": "Kategoria i powtarzanie",
         "loanMoreDetailsHint": "Tytuł, konto, waluta i notatki",
-        "entryMoreDetailsHint": "Powtarzanie, odpowiedzialni i paragony"
+        "entryMoreDetailsHint": "Powtarzanie, odpowiedzialni i paragony",
+        "limits": {
+            "title": "Moje limity",
+            "intro": "Ustaw własne limity dla kategorii wydatków. Liczą się tylko Twoje wydatki z tego miesiąca na Twoich prywatnych kontach bankowych. Widzisz je tylko Ty.",
+            "add": "Ustaw limit",
+            "empty": "Nie ustawiono jeszcze własnego limitu.",
+            "amountLabel": "Limit miesięczny",
+            "saved": "Limit zapisany",
+            "deleted": "Limit usunięty",
+            "overBy": "{{amount}} ponad limit",
+            "left": "Zostało {{amount}}",
+            "dismiss": "Ukryj",
+            "noticesLabel": "Powiadomienia o limitach",
+            "consentsLabel": "Powiadomienia o zgodach",
+            "noticeOver": "{{category}}: {{spent}} z {{limit}}, przekroczono o {{over}}",
+            "consentExpiring": "Zgoda dla „{{account}}” wygasa {{date}}.",
+            "consentExpired": "Zgoda dla „{{account}}” wygasła {{date}}.",
+            "consentRevoked": "Zgoda dla „{{account}}” została cofnięta.",
+            "errorSharedMode": "Własne limity są dostępne tylko przy rozdzielonych budżetach. Ustaw budżet jako rozdzielony w ustawieniach, aby z nich korzystać.",
+            "errorCategory": "Ta kategoria nie może mieć limitu. Wybierz kategorię wydatków.",
+            "errorAmount": "Podaj kwotę większą niż 0.",
+            "errorGone": "Ten limit już nie istnieje. Odśwież stronę.",
+            "saveFailed": "Nie udało się zapisać limitu. Spróbuj ponownie za chwilę.",
+            "loadFailed": "Nie udało się wczytać Twoich limitów. Odśwież stronę."
+        }
     },
     "settings": {
         "liveFolders": {

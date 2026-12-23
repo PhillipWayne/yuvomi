@@ -2444,7 +2444,31 @@
         "transferDefaultTitle": "تحويل {{from}} ← {{to}}",
         "transferMoreDetailsHint": "الفئة والتكرار",
         "loanMoreDetailsHint": "العنوان والحساب والعملة والملاحظات",
-        "entryMoreDetailsHint": "التكرار والمسؤولون والإيصالات"
+        "entryMoreDetailsHint": "التكرار والمسؤولون والإيصالات",
+        "limits": {
+            "title": "حدودي",
+            "intro": "حدّد حدودًا خاصة بك لكل فئة إنفاق. يُحتسب فقط إنفاقك خلال هذا الشهر في حساباتك المصرفية الخاصة. أنت وحدك ترى هذه الحدود.",
+            "add": "تحديد حد",
+            "empty": "لم تحدّد أي حد خاص بك بعد.",
+            "amountLabel": "الحد الشهري",
+            "saved": "تم حفظ الحد",
+            "deleted": "تم حذف الحد",
+            "overBy": "تجاوز الحد بمقدار {{amount}}",
+            "left": "المتبقي {{amount}}",
+            "dismiss": "إخفاء",
+            "noticesLabel": "تنبيهات الحدود",
+            "consentsLabel": "تنبيهات التفويضات",
+            "noticeOver": "{{category}}: {{spent}} من {{limit}}، تجاوز بمقدار {{over}}",
+            "consentExpiring": "ينتهي التفويض الخاص بـ «{{account}}» في {{date}}.",
+            "consentExpired": "انتهى التفويض الخاص بـ «{{account}}» في {{date}}.",
+            "consentRevoked": "تم إلغاء التفويض الخاص بـ «{{account}}».",
+            "errorSharedMode": "الحدود الشخصية متاحة فقط مع الميزانيات المنفصلة. اضبط الميزانية على «منفصلة» في الإعدادات لاستخدامها.",
+            "errorCategory": "لا يمكن تحديد حد لهذه الفئة. اختر فئة إنفاق.",
+            "errorAmount": "أدخل مبلغًا أكبر من 0.",
+            "errorGone": "هذا الحد لم يعد موجودًا. أعد تحميل الصفحة.",
+            "saveFailed": "تعذّر حفظ الحد. حاول مرة أخرى بعد قليل.",
+            "loadFailed": "تعذّر تحميل حدودك. أعد تحميل الصفحة."
+        }
     },
     "settings": {
         "liveFolders": {

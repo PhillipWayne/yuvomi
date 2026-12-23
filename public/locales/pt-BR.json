@@ -2179,7 +2179,31 @@
         "transferDefaultTitle": "Transferência {{from}} → {{to}}",
         "transferMoreDetailsHint": "Categoria e repetição",
         "loanMoreDetailsHint": "Título, conta, moeda e notas",
-        "entryMoreDetailsHint": "Repetição, responsáveis e recibos"
+        "entryMoreDetailsHint": "Repetição, responsáveis e recibos",
+        "limits": {
+            "title": "Meus limites",
+            "intro": "Defina seus próprios limites por categoria de despesa. Só contam seus gastos do mês nas suas contas bancárias privadas. Só você os vê.",
+            "add": "Definir limite",
+            "empty": "Você ainda não definiu nenhum limite próprio.",
+            "amountLabel": "Limite por mês",
+            "saved": "Limite salvo",
+            "deleted": "Limite excluído",
+            "overBy": "{{amount}} acima do limite",
+            "left": "Restam {{amount}}",
+            "dismiss": "Ocultar",
+            "noticesLabel": "Avisos sobre limites",
+            "consentsLabel": "Avisos sobre autorizações",
+            "noticeOver": "{{category}}: {{spent}} de {{limit}}, excedido em {{over}}",
+            "consentExpiring": "A autorização de “{{account}}” expira em {{date}}.",
+            "consentExpired": "A autorização de “{{account}}” expirou em {{date}}.",
+            "consentRevoked": "A autorização de “{{account}}” foi revogada.",
+            "errorSharedMode": "Limites próprios só existem com orçamentos separados. Mude o orçamento para separado nas configurações para usá-los.",
+            "errorCategory": "Esta categoria não pode ter limite. Escolha uma categoria de despesa.",
+            "errorAmount": "Informe um valor maior que 0.",
+            "errorGone": "Este limite não existe mais. Recarregue a página.",
+            "saveFailed": "Não foi possível salvar o limite. Tente novamente em instantes.",
+            "loadFailed": "Não foi possível carregar seus limites. Recarregue a página."
+        }
     },
     "settings": {
         "liveFolders": {

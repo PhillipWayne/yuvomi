@@ -2197,7 +2197,31 @@
         "transferDefaultTitle": "Paglipat {{from}} → {{to}}",
         "transferMoreDetailsHint": "Kategorya at pag-ulit",
         "loanMoreDetailsHint": "Pamagat, account, pera at mga tala",
-        "entryMoreDetailsHint": "Pag-ulit, mga responsable at resibo"
+        "entryMoreDetailsHint": "Pag-ulit, mga responsable at resibo",
+        "limits": {
+            "title": "Mga limitasyon ko",
+            "intro": "Magtakda ng sarili mong limitasyon sa bawat kategorya ng gastos. Ang binibilang lang ay ang gastos mo ngayong buwan sa sarili mong pribadong bank account. Ikaw lang ang makakakita.",
+            "add": "Magtakda ng limitasyon",
+            "empty": "Wala ka pang naitakdang sariling limitasyon.",
+            "amountLabel": "Limitasyon bawat buwan",
+            "saved": "Na-save ang limitasyon",
+            "deleted": "Natanggal ang limitasyon",
+            "overBy": "{{amount}} lampas sa limitasyon",
+            "left": "{{amount}} na lang ang natitira",
+            "dismiss": "Itago",
+            "noticesLabel": "Mga abiso tungkol sa limitasyon",
+            "consentsLabel": "Mga abiso tungkol sa pahintulot",
+            "noticeOver": "{{category}}: {{spent}} sa {{limit}}, lampas ng {{over}}",
+            "consentExpiring": "Mag-e-expire ang pahintulot para sa “{{account}}” sa {{date}}.",
+            "consentExpired": "Nag-expire ang pahintulot para sa “{{account}}” noong {{date}}.",
+            "consentRevoked": "Binawi ang pahintulot para sa “{{account}}”.",
+            "errorSharedMode": "Ang sariling limitasyon ay para lang sa magkahiwalay na badyet. Itakda ang badyet bilang magkahiwalay sa mga setting para magamit ito.",
+            "errorCategory": "Hindi puwedeng lagyan ng limitasyon ang kategoryang ito. Pumili ng kategorya ng gastos.",
+            "errorAmount": "Maglagay ng halagang higit sa 0.",
+            "errorGone": "Wala na ang limitasyong ito. I-reload ang pahina.",
+            "saveFailed": "Hindi ma-save ang limitasyon. Subukan ulit mamaya.",
+            "loadFailed": "Hindi ma-load ang mga limitasyon mo. I-reload ang pahina."
+        }
     },
     "settings": {
         "liveFolders": {

@@ -2179,7 +2179,31 @@
         "transferDefaultTitle": "Giroconto {{from}} → {{to}}",
         "transferMoreDetailsHint": "Categoria e ripetizione",
         "loanMoreDetailsHint": "Titolo, conto, valuta e note",
-        "entryMoreDetailsHint": "Ripetizione, responsabili e ricevute"
+        "entryMoreDetailsHint": "Ripetizione, responsabili e ricevute",
+        "limits": {
+            "title": "I miei limiti",
+            "intro": "Imposta limiti personali per categoria di spesa. Contano solo le tue spese del mese sui tuoi conti bancari privati. Solo tu li vedi.",
+            "add": "Imposta limite",
+            "empty": "Non hai ancora impostato un limite personale.",
+            "amountLabel": "Limite al mese",
+            "saved": "Limite salvato",
+            "deleted": "Limite eliminato",
+            "overBy": "{{amount}} oltre il limite",
+            "left": "Restano {{amount}}",
+            "dismiss": "Nascondi",
+            "noticesLabel": "Avvisi sui limiti",
+            "consentsLabel": "Avvisi sulle autorizzazioni",
+            "noticeOver": "{{category}}: {{spent}} su {{limit}}, superato di {{over}}",
+            "consentExpiring": "L’autorizzazione per «{{account}}» scade il {{date}}.",
+            "consentExpired": "L’autorizzazione per «{{account}}» è scaduta il {{date}}.",
+            "consentRevoked": "L’autorizzazione per «{{account}}» è stata revocata.",
+            "errorSharedMode": "I limiti personali esistono solo con budget separati. Imposta il budget su separato nelle impostazioni per usarli.",
+            "errorCategory": "Questa categoria non può avere un limite. Scegli una categoria di spesa.",
+            "errorAmount": "Inserisci un importo superiore a 0.",
+            "errorGone": "Questo limite non esiste più. Ricarica la pagina.",
+            "saveFailed": "Non è stato possibile salvare il limite. Riprova tra un attimo.",
+            "loadFailed": "Non è stato possibile caricare i tuoi limiti. Ricarica la pagina."
+        }
     },
     "settings": {
         "liveFolders": {

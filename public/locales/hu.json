@@ -2179,7 +2179,31 @@
         "transferDefaultTitle": "Átvezetés {{from}} → {{to}}",
         "transferMoreDetailsHint": "Kategória és ismétlés",
         "loanMoreDetailsHint": "Cím, számla, pénznem és jegyzetek",
-        "entryMoreDetailsHint": "Ismétlés, felelősök és nyugták"
+        "entryMoreDetailsHint": "Ismétlés, felelősök és nyugták",
+        "limits": {
+            "title": "Saját korlátaim",
+            "intro": "Állíts be saját korlátokat költési kategóriánként. Csak a havi költéseid számítanak a saját privát bankszámláidon. Csak te látod őket.",
+            "add": "Korlát beállítása",
+            "empty": "Még nem állítottál be saját korlátot.",
+            "amountLabel": "Havi korlát",
+            "saved": "Korlát mentve",
+            "deleted": "Korlát törölve",
+            "overBy": "{{amount}} a korlát felett",
+            "left": "{{amount}} maradt",
+            "dismiss": "Elrejtés",
+            "noticesLabel": "Értesítések a korlátokról",
+            "consentsLabel": "Értesítések az engedélyekről",
+            "noticeOver": "{{category}}: {{spent}} / {{limit}}, {{over}} túllépés",
+            "consentExpiring": "A(z) „{{account}}” engedélye {{date}} napján lejár.",
+            "consentExpired": "A(z) „{{account}}” engedélye {{date}} napján lejárt.",
+            "consentRevoked": "A(z) „{{account}}” engedélyét visszavonták.",
+            "errorSharedMode": "Saját korlátok csak külön költségvetéseknél vannak. A használatukhoz állítsd a költségvetést külön módra a beállításokban.",
+            "errorCategory": "Ehhez a kategóriához nem adható korlát. Válassz költési kategóriát.",
+            "errorAmount": "Adj meg 0-nál nagyobb összeget.",
+            "errorGone": "Ez a korlát már nem létezik. Töltsd újra az oldalt.",
+            "saveFailed": "A korlátot nem sikerült menteni. Próbáld újra egy pillanat múlva.",
+            "loadFailed": "A korlátaidat nem sikerült betölteni. Töltsd újra az oldalt."
+        }
     },
     "settings": {
         "liveFolders": {

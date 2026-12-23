@@ -2179,7 +2179,31 @@
         "transferDefaultTitle": "Virement {{from}} → {{to}}",
         "transferMoreDetailsHint": "Catégorie et répétition",
         "loanMoreDetailsHint": "Titre, compte, devise et notes",
-        "entryMoreDetailsHint": "Répétition, responsables et justificatifs"
+        "entryMoreDetailsHint": "Répétition, responsables et justificatifs",
+        "limits": {
+            "title": "Mes limites",
+            "intro": "Fixez vos propres limites par catégorie de dépense. Seules vos dépenses du mois sur vos comptes bancaires privés comptent. Vous seul les voyez.",
+            "add": "Définir une limite",
+            "empty": "Vous n’avez pas encore défini de limite personnelle.",
+            "amountLabel": "Limite par mois",
+            "saved": "Limite enregistrée",
+            "deleted": "Limite supprimée",
+            "overBy": "{{amount}} au-dessus de la limite",
+            "left": "Il reste {{amount}}",
+            "dismiss": "Masquer",
+            "noticesLabel": "Alertes sur les limites",
+            "consentsLabel": "Alertes sur les autorisations",
+            "noticeOver": "{{category}} : {{spent}} sur {{limit}}, dépassement de {{over}}",
+            "consentExpiring": "L’autorisation pour « {{account}} » expire le {{date}}.",
+            "consentExpired": "L’autorisation pour « {{account}} » a expiré le {{date}}.",
+            "consentRevoked": "L’autorisation pour « {{account}} » a été révoquée.",
+            "errorSharedMode": "Les limites personnelles n’existent qu’avec des budgets séparés. Passez le budget en mode séparé dans les réglages pour les utiliser.",
+            "errorCategory": "Cette catégorie ne peut pas avoir de limite. Choisissez une catégorie de dépense.",
+            "errorAmount": "Saisissez un montant supérieur à 0.",
+            "errorGone": "Cette limite n’existe plus. Rechargez la page.",
+            "saveFailed": "La limite n’a pas pu être enregistrée. Réessayez dans un instant.",
+            "loadFailed": "Vos limites n’ont pas pu être chargées. Rechargez la page."
+        }
     },
     "settings": {
         "liveFolders": {

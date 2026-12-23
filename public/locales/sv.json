@@ -2179,7 +2179,31 @@
         "transferDefaultTitle": "Överföring {{from}} → {{to}}",
         "transferMoreDetailsHint": "Kategori och upprepning",
         "loanMoreDetailsHint": "Titel, konto, valuta och anteckningar",
-        "entryMoreDetailsHint": "Upprepning, ansvariga och kvitton"
+        "entryMoreDetailsHint": "Upprepning, ansvariga och kvitton",
+        "limits": {
+            "title": "Mina gränser",
+            "intro": "Ange egna gränser per utgiftskategori. Bara dina utgifter under månaden på dina egna privata bankkonton räknas. Bara du ser dem.",
+            "add": "Ange gräns",
+            "empty": "Du har inte angett någon egen gräns än.",
+            "amountLabel": "Gräns per månad",
+            "saved": "Gränsen sparades",
+            "deleted": "Gränsen togs bort",
+            "overBy": "{{amount}} över gränsen",
+            "left": "{{amount}} kvar",
+            "dismiss": "Dölj",
+            "noticesLabel": "Aviseringar om gränser",
+            "consentsLabel": "Aviseringar om medgivanden",
+            "noticeOver": "{{category}}: {{spent}} av {{limit}}, {{over}} över",
+            "consentExpiring": "Medgivandet för ”{{account}}” går ut den {{date}}.",
+            "consentExpired": "Medgivandet för ”{{account}}” gick ut den {{date}}.",
+            "consentRevoked": "Medgivandet för ”{{account}}” har återkallats.",
+            "errorSharedMode": "Egna gränser finns bara med separata budgetar. Ställ in budgeten på separat i inställningarna för att använda dem.",
+            "errorCategory": "Den här kategorin kan inte få någon gräns. Välj en utgiftskategori.",
+            "errorAmount": "Ange ett belopp över 0.",
+            "errorGone": "Den här gränsen finns inte längre. Ladda om sidan.",
+            "saveFailed": "Gränsen kunde inte sparas. Försök igen om en stund.",
+            "loadFailed": "Dina gränser kunde inte laddas. Ladda om sidan."
+        }
     },
     "settings": {
         "liveFolders": {
