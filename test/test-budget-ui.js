@@ -1223,6 +1223,7 @@ test('Filterzustand überlebt den Modulwechsel nicht', () => {
   const dirty = {
     accountFilterId: 7, accountFilterFrom: 'accounts', responsibleFilterId: 3, responsibleFilterCachedName: 'Clara',
     loanFilterId: 9, loanStatusFilter: 'paid', accountsShowArchived: true, categoryFilter: 'housing',
+    merchantFilter: 'REWE', originFilter: 'bank',
     subcategoryFilter: { category: 'housing', key: 'rent_mortgage' }
   };
   const target = { ...dirty, activeTab: 'loans', month: '2026-03', groupByResponsible: true };
@@ -1230,7 +1231,7 @@ test('Filterzustand überlebt den Modulwechsel nicht', () => {
   assert.deepEqual(target, {
     accountFilterId: null, accountFilterFrom: null, responsibleFilterId: null, responsibleFilterCachedName: '',
     loanFilterId: null, loanStatusFilter: 'active', accountsShowArchived: false,
-    categoryFilter: null, subcategoryFilter: null,
+    categoryFilter: null, subcategoryFilter: null, merchantFilter: null, originFilter: null,
     // Bleibt bewusst: der Reiter, der Monat (render setzt ihn selbst) und die
     // Gruppierung, die eine gespeicherte Anzeige-Einstellung ist.
     activeTab: 'loans', month: '2026-03', groupByResponsible: true,

@@ -1579,6 +1579,33 @@ button.budget-bar-row:focus-visible {
  * gekappter Artikelname im Einkauf. */
 /* Kompakt (Telefon, Seitenleiste der Uebersicht): Name und Betrag in der
  * Metazeile, Footnote 13 statt 12 (R21, D4 - 12 ist Badges vorbehalten). */
+.budget-bar-row__label--link {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: var(--type-caption);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--color-border);
+  text-underline-offset: 0.2em;
+}
+
+.budget-bar-row__label--link:hover {
+  color: var(--color-text-primary);
+}
+
+.budget-bar-row__count {
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption);
+  white-space: nowrap;
+}
+
+.budget-stats__by {
+  margin-block-end: var(--space-3);
+}
+
 .budget-bar-row__label {
   font-size: var(--type-caption);
   color: var(--color-text-secondary);

@@ -33,6 +33,7 @@ import { formatAmount } from '../format.ts';
 import { loadAccounts, loadBankConnections, reloadMonth } from '../data.ts';
 import { FLOW_ERROR_KEYS, accountLabel, startRenewal } from '../dialogs/bank-connect.ts';
 import { openBankSync } from '../dialogs/bank-sync.ts';
+import { refocusAfterRender } from '/components/dialog-focus.ts';
 import type { BankConnection, BankConnectionAccount, BankConnectionState, BudgetAccount } from '../types.ts';
 
 // --------------------------------------------------------
@@ -223,28 +224,30 @@ async function refresh() {
 async function changeVisibility(id: number, visibility: 'shared' | 'private') {
   try {
     await api.patch(`/budget/bank/accounts/${id}`, { visibility });
-    showToast(t('budget.bank.visibilityChanged'), 'success');
-    await refresh();
   } catch (err) {
     showToast(bankActionError(err, 'budget.bank.visibilityFailed'), 'danger');
+    return;
   }
+  showToast(t('budget.bank.visibilityChanged'), 'success');
+  await refresh();
 }
 
 async function alignBalance(id: number) {
   try {
     await api.post(`/budget/bank/accounts/${id}/align-balance`, {});
-    showToast(t('budget.bank.balanceAligned'), 'success');
-    await refresh();
   } catch (err) {
     showToast(bankActionError(err, 'budget.bank.alignFailed'), 'danger');
+    return;
   }
+  showToast(t('budget.bank.balanceAligned'), 'success');
+  await refresh();
 }
 
 async function disconnect(id: number) {
   const found = findAccount(id);
   if (!found) return;
   const { title, detail } = disconnectTexts(found.connection, id);
-  const ok = await confirmModal(title, { detail, danger: true, confirmLabel: t('budget.bank.disconnect') });
+  const ok = await confirmModal(title, { detail: detail || t('budget.bank.disconnectKeeps'), danger: true, confirmLabel: t('budget.bank.disconnect') });
   if (!ok) return;
   try {
     await api.delete(`/budget/bank/accounts/${id}`);
@@ -254,6 +257,7 @@ async function disconnect(id: number) {
   }
   showToast(t('budget.bank.disconnected'), 'success');
   await refresh();
+  refocusAfterRender();
 }
 
 /** Ein Klick auf einen Knopf des Abschnitts. */

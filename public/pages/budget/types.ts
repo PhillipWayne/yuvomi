@@ -175,6 +175,10 @@ export interface BudgetPageState {
   accountsShowArchived: boolean;
   categoryFilter: string | null;
   subcategoryFilter: { category: string; key: string } | null;
+  /** Händler der Liste (B14): ein Name oder `__none__`; null = alle. */
+  merchantFilter: string | null;
+  /** Herkunft der Liste (B14, FA-018): selbst erfasst oder von der Bank; null = alle. */
+  originFilter: 'manual' | 'bank' | null;
   activeTab: string;
   loanFilterId: number | null;
   loanStatusFilter: string;

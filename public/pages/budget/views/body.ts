@@ -24,7 +24,7 @@ import { EXPENSES_ONLY_KEY, LEDGER_SORT_KEY, GROUP_RESPONSIBLE_KEY } from '../co
 import { state, budgetMod } from '../state.ts';
 import { writeTabToUrl, tabCaps, TAB_CAPS } from '../tabs.ts';
 import { readOnly, READ_SAFE_ACTIONS } from '../read-only.ts';
-import { categoryLabel, expenseCategories, categoryColors, getMonthName } from '../categories.ts';
+import { categoryLabel, expenseCategories, categoryColors, getMonthName, merchantLabel, originLabel, UNASSIGNED_CATEGORY } from '../categories.ts';
 import { viewCurrency, accountName } from '../accounts.ts';
 import { setHtml, formatAmount, isForecastMonth, amountByRole, transferSummary } from '../format.ts';
 import { responsibleFilterLabel, toggleResponsibleFilter } from '../responsible.ts';
@@ -36,6 +36,7 @@ import { renderTrend, categoryBlocks, balanceGlance, chartIncomeLine, chartHasMo
 import { openConfirmBookingModal } from '../entry-actions.ts';
 import { openBudgetModal } from '../dialogs/entry-form.ts';
 import { openEntryReadView } from '../dialogs/entry-read.ts';
+import { openStatsEntries } from '../dialogs/stats-entries.ts';
 import { openCategoryManager } from '../dialogs/category-manager.ts';
 import { renderAccountsPage, wireAccountsPage } from './accounts.ts';
 import { renderLoansPage, wireLoansPage } from './loans.ts';
@@ -271,7 +272,9 @@ function renderSideTab(body: Element): boolean {
     renderStats(body.querySelector('#budget-reports-panel'), {
       user: budgetMod._user, currency: state.currency,
       budgetMode: state.budgetMode, scope: state.scope,
-      formatAmount, categoryLabel,
+      formatAmount, categoryLabel, merchantLabel,
+      // Ein Klick auf Haendler oder Kategorie oeffnet die Buchungen des Zeitraums (B14).
+      onOpenEntries: openStatsEntries,
       // Die Katalog-Reihenfolge traegt die Farbe der Kategorie (R19).
       expenseCategoryKeys: expenseCategories().map((c: any) => c.key),
       // Zeitraum und Auflösung gehören dem Modul, nicht dem Panel: der Stepper
@@ -411,6 +414,21 @@ function wireOverview(body: Element) {
   budgetMod._container!.querySelector('#budget-list-tools-menu')?.addEventListener('click', async (e: any) => {
     const sortItem = e.target.closest('[data-ledger-sort]');
     const accountItem = e.target.closest('[data-ledger-account]');
+    // Haendler, Herkunft und "Nicht zugeordnet" (B14): Filter auf die geladenen Zeilen.
+    const merchantItem = e.target.closest('[data-ledger-merchant]');
+    const originItem = e.target.closest('[data-ledger-origin]');
+    const unassignedItem = e.target.closest('[data-ledger-unassigned]');
+    if (merchantItem || originItem || unassignedItem) {
+      if (merchantItem) state.merchantFilter = merchantItem.dataset.ledgerMerchant || null;
+      else if (originItem) state.originFilter = originItem.dataset.ledgerOrigin === 'bank' || originItem.dataset.ledgerOrigin === 'manual' ? originItem.dataset.ledgerOrigin : null;
+      else {
+        state.categoryFilter = state.categoryFilter === UNASSIGNED_CATEGORY ? null : UNASSIGNED_CATEGORY;
+        state.subcategoryFilter = null;
+      }
+      renderBody();
+      budgetMod._container!.querySelector<HTMLElement>('.budget-list-tools')?.focus();
+      return;
+    }
     if (!sortItem && !accountItem) return;
     if (sortItem) {
       state.ledgerSort = normalizeLedgerSort(sortItem.dataset.ledgerSort);
@@ -529,7 +547,24 @@ export function budgetChip(): Markup {
             </button>`;
     }
   }
-  return chip;
+  return html`${chip}${bankFilterChips()}`;
+}
+
+/** Die Chips fuer Haendler und Herkunft (B14): ein Tipp hebt den Filter auf. */
+function bankFilterChips(): Markup {
+  return html`
+    ${state.merchantFilter != null ? html`<button class="budget-account-chip" type="button" data-clear-merchant-filter
+        aria-label="${t('budget.bank.clearFilter', { name: merchantLabel(state.merchantFilter) })}">
+        <i data-lucide="store" class="icon-sm" aria-hidden="true"></i>
+        <span>${merchantLabel(state.merchantFilter)}</span>
+        <i data-lucide="x" class="icon-sm" aria-hidden="true"></i>
+      </button>` : nothing}
+    ${state.originFilter != null ? html`<button class="budget-account-chip" type="button" data-clear-origin-filter
+        aria-label="${t('budget.bank.clearFilter', { name: originLabel(state.originFilter) })}">
+        <i data-lucide="landmark" class="icon-sm" aria-hidden="true"></i>
+        <span>${originLabel(state.originFilter)}</span>
+        <i data-lucide="x" class="icon-sm" aria-hidden="true"></i>
+      </button>` : nothing}`;
 }
 
 export function updateTabs() {

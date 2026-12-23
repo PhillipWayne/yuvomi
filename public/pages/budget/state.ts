@@ -32,6 +32,8 @@ export const state: BudgetPageState = {
   accountsShowArchived: false,
   categoryFilter: null,       // active category filter
   subcategoryFilter: null,    // { category, key } or null
+  merchantFilter: null,       // merchant name, '__none__' or null (B14)
+  originFilter: null,         // 'manual' | 'bank' | null (B14)
   activeTab:   'budget',
   loanFilterId: null,
   loanStatusFilter: 'active',

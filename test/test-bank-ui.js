@@ -779,3 +779,193 @@ test('Abruf je Konto: der Dialog schickt account_id, ohne Angabe ruft er alle ab
   delete g.__apiStub;
   assert.deepEqual(bodies, [{ account_id: 11 }, {}]);
 });
+
+// --------------------------------------------------------
+// Übernommene Buchungen, Abgleich, Filter (B14: FA-007, FA-013, FA-017, FA-018)
+// --------------------------------------------------------
+
+const readEntries = await import('../public/pages/budget/dialogs/entry-read.ts');
+const categories = await import('../public/pages/budget/categories.ts');
+
+/** @param {Record<string, unknown>} [over] */
+const bankEntry = (over = {}) => ({
+  id: 1, title: 'REWE Markt', amount: -23.4, category: 'food', date: '2026-10-05', account_id: 1,
+  origin: 'bank', merchant: 'REWE', remittance: 'KARTENZAHLUNG 4711', visibility: 'shared', ...over,
+});
+
+/** Die Liste als Markup, mit Rechten und Monatszustand. */
+function rowsOf(/** @type {any[]} */ list, /** @type {Record<string, unknown>} */ patch = {}) {
+  setPermissions({ modules: { budget: 'write' } });
+  try {
+    return withBudgetState({ month: '2026-10', entries: list, budgetMode: 'shared', meta: { expenseCategories: [], incomeCategories: [], subcategories: {} }, ...patch }, () => markupOf(budgetDoor.entryRows(list)));
+  } finally { clearPermissions(); }
+}
+
+test('Kennzeichen: „von der Bank übernommen“ und „mit Bankumsatz abgeglichen“ stehen als Symbol mit Namen an der Zeile (FA-017, FA-018)', () => {
+  const plain = rowsOf([bankEntry({ origin: 'manual', merchant: null })]);
+  assert.doesNotMatch(plain, /data-bank-mark/, 'eine selbst erfasste Buchung trägt kein Kennzeichen');
+  const imported = rowsOf([bankEntry()]);
+  assert.match(imported, /data-bank-mark="origin"[^>]*role="img"[^>]*aria-label="budget\.bank\.originBadge"/);
+  assert.doesNotMatch(imported, /data-bank-mark="matched"/);
+  const matched = rowsOf([bankEntry({ origin: 'manual', bank_matched: true })]);
+  assert.match(matched, /data-bank-mark="matched"[^>]*aria-label="budget\.bank\.matchedBadge"/);
+  const both = rowsOf([bankEntry({ bank_matched: true })]);
+  assert.match(both, /data-bank-mark="origin"[\s\S]*data-bank-mark="matched"/);
+});
+
+test('eine fremde Nur-Betrag-Buchung bleibt „Nur Betrag“: kein Titel, kein Händler, keine Zeilenbedienung (FA-007, NFA-011)', () => {
+  const masked = rowsOf([bankEntry({ title: '', category: '__private__', merchant: null, remittance: null, visibility: 'shared_amount', details_hidden: true })], { budgetMode: 'personal' });
+  assert.match(masked, /budget\.amountOnlyBadge/);
+  assert.match(masked, /budget\.maskedEntryTitle/);
+  assert.doesNotMatch(masked, /REWE|4711/);
+  assert.doesNotMatch(masked, /data-id=/, 'es gibt nichts zu öffnen');
+});
+
+test('Detailansicht: Händler, Verwendungszweck und Herkunft; abgeglichen nennt den Abgleich, selbst erfasst nichts', () => {
+  const rows = (/** @type {any} */ entry) => withBudgetState({ currency: 'EUR', accounts: [], budgetMode: 'shared' }, () => readEntries.entryReadSections(entry));
+  const byLabel = (/** @type {any[]} */ list, /** @type {string} */ label) => list.find((row) => row.label === label);
+  const imported = rows(bankEntry());
+  assert.equal(byLabel(imported, 'budget.bank.merchantLabel').value, 'REWE');
+  assert.equal(byLabel(imported, 'budget.bank.remittanceLabel').value, 'KARTENZAHLUNG 4711');
+  assert.equal(byLabel(imported, 'budget.bank.originLabel').value, 'budget.bank.originBadge');
+  assert.equal(byLabel(rows(bankEntry({ bank_matched: true })), 'budget.bank.originLabel').value, 'budget.bank.matchedBadge');
+  const manual = rows(bankEntry({ origin: 'manual', merchant: null, remittance: null }));
+  assert.deepEqual([byLabel(manual, 'budget.bank.merchantLabel').value, byLabel(manual, 'budget.bank.remittanceLabel').value, byLabel(manual, 'budget.bank.originLabel').value], ['', '', '']);
+  const hidden = rows(bankEntry({ details_hidden: true, merchant: 'REWE', remittance: 'GEHEIM' }));
+  assert.equal(byLabel(hidden, 'budget.bank.merchantLabel').value, '', 'auch ein versehentlich mitgeschickter Wert erscheint nicht');
+  assert.equal(byLabel(hidden, 'budget.bank.remittanceLabel').value, '');
+});
+
+test('Abgleich aufheben: erst die Rückfrage, dann POST; abgelehnt ändert nichts; danach lädt die Seite neu (FA-017)', async () => {
+  /** @type {string[]} */
+  const calls = [];
+  /** @type {any[]} */
+  const questions = [];
+  let answer = false;
+  g.__confirmModal = async (/** @type {string} */ q, /** @type {any} */ o) => { questions.push([q, o?.detail, o?.danger]); return answer; };
+  g.__apiStub = {
+    get: async () => ({ data: [] }),
+    post: async (/** @type {string} */ path) => { calls.push(`POST ${path}`); return { data: { entry: {}, created: {} } }; },
+  };
+  const rendered = [];
+  const before = budgetHooks.renderBody;
+  budgetHooks.renderBody = () => { rendered.push(1); };
+  const kept = { ...budgetDoor.state };
+  Object.assign(budgetDoor.state, { currency: 'EUR', accounts: [], month: '2026-10', budgetMode: 'shared' });
+  try {
+    assert.equal(await readEntries.unmatchEntryWithConfirm(/** @type {any} */ (bankEntry({ id: 12, bank_matched: true }))), false);
+    assert.deepEqual(questions, [['budget.bank.unmatchTitle', 'budget.bank.unmatchDetail', true]]);
+    assert.deepEqual(calls, [], 'abgelehnt: kein Aufruf');
+    answer = true;
+    assert.equal(await readEntries.unmatchEntryWithConfirm(/** @type {any} */ (bankEntry({ id: 12, bank_matched: true }))), true);
+    assert.deepEqual(calls, ['POST /budget/bank/entries/12/unmatch']);
+    assert.equal(rendered.length, 1, 'die Seite zeichnet neu');
+  } finally {
+    Object.assign(budgetDoor.state, kept);
+    budgetHooks.renderBody = before;
+    delete g.__confirmModal;
+    delete g.__apiStub;
+  }
+});
+
+test('Abgleich aufheben: jede Absage des Servers hat einen eigenen Satz, ohne Wirkung auf die Seite', async () => {
+  const source = read('../public/pages/budget/dialogs/entry-read.ts');
+  for (const reason of ['bank_entry_not_editable', 'bank_entry_not_matched', 'bank_unmatch_stale']) {
+    assert.match(source, new RegExp(`'${reason}'`), `${reason} ist zugeordnet`);
+  }
+  for (const match of source.matchAll(/budget\.bank\.(\w+)/g)) assert.ok(match[1] in deBank, `budget.bank.${match[1]} fehlt in de.json`);
+  g.__confirmModal = async () => true;
+  g.__apiStub = { post: async () => { throw Object.assign(new Error('x'), { data: { reason: 'bank_unmatch_stale' } }); } };
+  const rendered = [];
+  const before = budgetHooks.renderBody;
+  budgetHooks.renderBody = () => { rendered.push(1); };
+  try {
+    assert.equal(await readEntries.unmatchEntryWithConfirm(/** @type {any} */ (bankEntry({ id: 3, bank_matched: true }))), false);
+    assert.equal(rendered.length, 0);
+  } finally {
+    budgetHooks.renderBody = before;
+    delete g.__confirmModal;
+    delete g.__apiStub;
+  }
+});
+
+test('Sammelposten und Herkunft sind übersetzt: __private__, __none__, __unassigned__ (FA-013)', () => {
+  withBudgetState({ meta: { expenseCategories: [], incomeCategories: [], subcategories: {} } }, () => {
+    assert.equal(categories.categoryLabel('__unassigned__'), 'budget.bank.unassigned');
+    assert.equal(categories.categoryLabel('__private__'), 'budget.maskedCategory');
+    assert.equal(categories.merchantLabel('__private__'), 'budget.maskedCategory');
+    assert.equal(categories.merchantLabel('__none__'), 'budget.bank.noMerchant');
+    assert.equal(categories.merchantLabel(''), 'budget.bank.noMerchant');
+    assert.equal(categories.merchantLabel('REWE'), 'REWE');
+    assert.equal(categories.originLabel('bank'), 'budget.bank.originBank');
+    assert.equal(categories.originLabel('manual'), 'budget.bank.originManual');
+  });
+});
+
+test('Filter nach Händler, Herkunft und „Nicht zugeordnet“ (FA-013, FA-018): die Liste folgt demselben Händler wie die Statistik', () => {
+  const list = [
+    bankEntry({ id: 1 }),
+    bankEntry({ id: 2, merchant: 'Bäckerei Kohl' }),
+    bankEntry({ id: 3, origin: 'manual', merchant: null, category: 'food' }),
+    bankEntry({ id: 4, category: '__unassigned__' }),
+    bankEntry({ id: 5, title: '', merchant: null, category: '__private__', details_hidden: true }),
+  ];
+  const ids = (/** @type {Record<string, unknown>} */ filters) => withBudgetState({ entries: list, ...filters }, () => budgetDoor.visibleEntries().map((e) => e.id));
+  const none = { merchantFilter: null, originFilter: null, categoryFilter: null, subcategoryFilter: null, responsibleFilterId: null };
+  assert.deepEqual(ids(none), [1, 2, 3, 4, 5]);
+  assert.deepEqual(ids({ ...none, merchantFilter: 'REWE' }), [1, 4], 'ein Händler trifft genau dessen Buchungen');
+  assert.deepEqual(ids({ ...none, merchantFilter: '__none__' }), [3], 'ohne Händler');
+  assert.deepEqual(ids({ ...none, merchantFilter: '__private__' }), [5], 'fremde Nur-Betrag-Buchungen nur unter dem Sammelposten');
+  assert.deepEqual(ids({ ...none, originFilter: 'bank' }), [1, 2, 4, 5]);
+  assert.deepEqual(ids({ ...none, originFilter: 'manual' }), [3]);
+  assert.deepEqual(ids({ ...none, categoryFilter: '__unassigned__' }), [4], 'Nicht zugeordnet');
+  assert.deepEqual(ids({ ...none, merchantFilter: 'REWE', originFilter: 'bank', categoryFilter: '__unassigned__' }), [4], 'Filter verbinden sich');
+});
+
+test('Das Filtermenü bietet Herkunft, Händler und „Nicht zugeordnet“ erst, wenn der Monat Bankbuchungen zeigt', () => {
+  const none = { merchantFilter: null, originFilter: null, categoryFilter: null, subcategoryFilter: null, accounts: [], ledgerSort: 'date', responsibleFilterId: null };
+  const menu = (/** @type {any[]} */ entries, /** @type {Record<string, unknown>} */ patch = {}) => {
+    setPermissions({ modules: { budget: 'write' } });
+    try { return withBudgetState({ ...none, entries, ...patch }, () => markupOf(budgetDoor.listToolsMenu())); } finally { clearPermissions(); }
+  };
+  const manualOnly = menu([bankEntry({ origin: 'manual', merchant: null })]);
+  assert.doesNotMatch(manualOnly, /data-ledger-origin|data-ledger-merchant|data-ledger-unassigned/, 'ein Haushalt ohne Bank sieht das Menü unverändert');
+  const bankMonth = menu([bankEntry(), bankEntry({ id: 2, merchant: 'Bäckerei Kohl', category: '__unassigned__' })]);
+  assert.match(bankMonth, /data-ledger-origin="manual"[\s\S]*data-ledger-origin="bank"/);
+  assert.match(bankMonth, /data-ledger-merchant="Bäckerei Kohl"[\s\S]*data-ledger-merchant="REWE"/, 'Händler alphabetisch');
+  assert.match(bankMonth, /data-ledger-unassigned/);
+  const active = menu([bankEntry()], { merchantFilter: 'REWE', originFilter: 'bank' });
+  assert.match(active, /aria-checked="true"[^>]*data-ledger-merchant="REWE"/);
+  assert.match(active, /aria-checked="true"[^>]*data-ledger-origin="bank"/);
+});
+
+test('Texte der Statistik und Filter: budget.bank.* in allen 27 Sprachen, übersetzt und mit Platzhaltern', () => {
+  const keys = ['originBadge', 'matchedBadge', 'merchantLabel', 'remittanceLabel', 'originLabel', 'originManual', 'originBank', 'originAll', 'merchantAll',
+    'noMerchant', 'unassigned', 'clearFilter', 'unmatch', 'unmatchTitle', 'unmatchDetail', 'unmatched', 'unmatchFailed', 'unmatchNotEditable',
+    'unmatchNotMatched', 'unmatchStale', 'statsViewLabel', 'statsByCategory', 'statsByMerchant', 'statsMerchantTitle', 'statsMerchantEmpty',
+    'statsCount', 'drillTitle', 'drillEmpty'];
+  const en = JSON.parse(read('../public/locales/en.json')).budget.bank;
+  const files = readdirSync(LOCALES).filter((name) => name.endsWith('.json'));
+  assert.equal(files.length, 27);
+  for (const file of files) {
+    const section = JSON.parse(read(`../public/locales/${file}`)).budget.bank;
+    for (const key of keys) {
+      assert.ok(String(section[key] ?? '').trim(), `${file}: ${key} fehlt`);
+      assert.equal((String(section[key]).match(/\{\{\w+\}\}/g) ?? []).join(), (String(deBank[key]).match(/\{\{\w+\}\}/g) ?? []).join(), `${file}: ${key} Platzhalter`);
+    }
+    if (!['de.json', 'en.json'].includes(file)) assert.notEqual(section.unmatchStale, en.unmatchStale, `${file}: unmatchStale ist nicht übersetzt`);
+  }
+  for (const path of ['../public/pages/budget/views/entry-rows.ts', '../public/pages/budget/views/ledger-tools.ts', '../public/pages/budget/views/body.ts',
+    '../public/pages/budget/dialogs/stats-entries.ts', '../public/pages/budget/stats.ts', '../public/pages/budget/categories.ts']) {
+    for (const match of read(path).matchAll(/budget\.bank\.(\w+)/g)) assert.ok(match[1] in deBank, `${path}: budget.bank.${match[1]} fehlt in de.json`);
+  }
+});
+
+test('Kennzeichen an Konten: „mit Bank verbunden“ bzw. „Verbindung getrennt“ (FA-005)', () => {
+  const linked = accountsPage({ accounts: [OWN_LINKED], bankStatus: AVAILABLE });
+  assert.match(linked, /data-bank-badge="linked"[^>]*>budget\.bank\.linkedBadge/);
+  const cut = accountsPage({ accounts: [{ ...OWN_LINKED, bank: { ...OWN_LINKED.bank, linked: false, disconnected: true } }], bankStatus: AVAILABLE });
+  assert.match(cut, /data-bank-badge="disconnected"[^>]*>budget\.bank\.disconnectedBadge/);
+  assert.doesNotMatch(cut, /data-bank-badge="linked"/);
+  assert.equal(JSON.parse(read('../public/locales/de.json')).budget.bank.disconnectedBadge, 'Verbindung getrennt');
+});
