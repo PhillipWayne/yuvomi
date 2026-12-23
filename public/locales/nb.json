@@ -1602,6 +1602,7 @@
             "errorNotAvailable": "Bankkoblingen er ikke satt opp. Be en administrator om å sette den opp i innstillingene.",
             "errorInstitutionInvalid": "Denne Sparkasse tilbys ikke. Velg en fra listen.",
             "errorAlreadyLinked": "En av kontoene er blitt koblet til i mellomtiden. Start tilkoblingen på nytt.",
+            "errorConnectedDelete": "Denne kontoen er koblet til en bank. Koble den fra først.",
             "errorPrivateShared": "Privat er bare mulig når husstanden bruker separate budsjetter. Velg «Delt» og prøv igjen.",
             "errorTargetInvalid": "Den valgte budsjettkontoen er ikke lenger tilgjengelig. Velg en annen eller opprett en ny.",
             "errorWriteRequired": "For å koble til trenger du skrivetilgang til budsjettet. Spør en administrator.",

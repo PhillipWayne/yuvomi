@@ -1602,6 +1602,7 @@
             "errorNotAvailable": "A bankkapcsolat nincs beállítva. Kérj meg egy rendszergazdát, hogy állítsa be a beállításokban.",
             "errorInstitutionInvalid": "Ez a Sparkasse nem érhető el. Válassz egyet a listából.",
             "errorAlreadyLinked": "Az egyik számlát időközben már összekapcsolták. Kezdd újra az összekapcsolást.",
+            "errorConnectedDelete": "Ez a számla egy bankhoz kapcsolódik. Előbb bontsd a kapcsolatot.",
             "errorPrivateShared": "A privát beállítás csak akkor lehetséges, ha a háztartás külön költségvetést használ. Válaszd a „Közös” lehetőséget, és próbáld újra.",
             "errorTargetInvalid": "A kiválasztott költségvetési számla már nem érhető el. Válassz másikat, vagy hozz létre újat.",
             "errorWriteRequired": "Az összekapcsoláshoz írási jog kell a költségvetéshez. Kérdezz meg egy rendszergazdát.",

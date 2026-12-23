@@ -1602,6 +1602,7 @@
             "errorNotAvailable": "Bankkopplingen är inte inställd. Be en administratör att ställa in den i inställningarna.",
             "errorInstitutionInvalid": "Den här Sparkasse erbjuds inte. Välj en i listan.",
             "errorAlreadyLinked": "Ett av kontona har kopplats under tiden. Börja om med kopplingen.",
+            "errorConnectedDelete": "Det här kontot är anslutet till en bank. Koppla bort det först.",
             "errorPrivateShared": "Privat går bara om hushållet använder separata budgetar. Välj \"Delat\" och försök igen.",
             "errorTargetInvalid": "Det valda budgetkontot är inte längre tillgängligt. Välj ett annat eller skapa ett nytt.",
             "errorWriteRequired": "För att koppla behöver du skrivbehörighet till budgeten. Fråga en administratör.",

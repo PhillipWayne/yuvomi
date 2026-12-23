@@ -1602,6 +1602,7 @@
             "errorNotAvailable": "The bank connection is not set up. Ask an administrator to set it up in Settings.",
             "errorInstitutionInvalid": "This Sparkasse is not offered. Choose one from the list.",
             "errorAlreadyLinked": "One of the accounts has been connected in the meantime. Start connecting again.",
+            "errorConnectedDelete": "This account is connected to a bank. Disconnect it first.",
             "errorPrivateShared": "Private is only possible when the household uses separate budgets. Choose \"Shared\" and try again.",
             "errorTargetInvalid": "The chosen budget account is no longer available. Choose another one or create a new one.",
             "errorWriteRequired": "You need write access to the budget to connect. Ask an administrator.",

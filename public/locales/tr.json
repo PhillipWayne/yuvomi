@@ -1602,6 +1602,7 @@
             "errorNotAvailable": "Banka bağlantısı kurulmamış. Bir yöneticiden ayarlardan kurmasını isteyin.",
             "errorInstitutionInvalid": "Bu Sparkasse sunulmuyor. Listeden birini seçin.",
             "errorAlreadyLinked": "Hesaplardan biri bu arada bağlandı. Bağlamaya baştan başlayın.",
+            "errorConnectedDelete": "Bu hesap bir bankaya bağlı. Önce bağlantıyı kes.",
             "errorPrivateShared": "Özel seçeneği yalnızca hane ayrı bütçeler kullanıyorsa mümkündür. \"Paylaşılan\" seçip yeniden deneyin.",
             "errorTargetInvalid": "Seçilen bütçe hesabı artık kullanılamıyor. Başka birini seçin veya yeni bir hesap oluşturun.",
             "errorWriteRequired": "Bağlamak için bütçede yazma izni gerekir. Bir yöneticiye sorun.",

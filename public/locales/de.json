@@ -1620,6 +1620,7 @@
             "errorNotAvailable": "Die Bankanbindung ist nicht eingerichtet. Bitte eine Person mit Administratorrechten, sie in den Einstellungen einzurichten.",
             "errorInstitutionInvalid": "Diese Sparkasse wird nicht angeboten. Wähle eine aus der Liste.",
             "errorAlreadyLinked": "Eines der Konten ist inzwischen schon verbunden. Starte das Verbinden neu.",
+            "errorConnectedDelete": "Dieses Konto ist mit einer Bank verbunden. Trenne zuerst die Verbindung.",
             "errorPrivateShared": "Privat geht nur, wenn der Haushalt getrennte Budgets eingestellt hat. Wähle „Geteilt“ und versuch es erneut.",
             "errorTargetInvalid": "Das gewählte Budget-Konto ist nicht mehr verfügbar. Wähle ein anderes oder lege ein neues an.",
             "errorWriteRequired": "Zum Verbinden brauchst du Schreibrecht im Budget. Frag eine Person mit Administratorrechten.",

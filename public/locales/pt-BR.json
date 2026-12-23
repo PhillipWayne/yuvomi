@@ -1602,6 +1602,7 @@
             "errorNotAvailable": "A conexão bancária não está configurada. Peça a um administrador para configurá-la nas configurações.",
             "errorInstitutionInvalid": "Esta Sparkasse não é oferecida. Escolha uma da lista.",
             "errorAlreadyLinked": "Uma das contas foi conectada nesse meio-tempo. Comece a conexão de novo.",
+            "errorConnectedDelete": "Esta conta está conectada a um banco. Desconecte-a primeiro.",
             "errorPrivateShared": "Privada só é possível quando a casa usa orçamentos separados. Escolha \"Compartilhada\" e tente novamente.",
             "errorTargetInvalid": "A conta do orçamento escolhida não está mais disponível. Escolha outra ou crie uma nova.",
             "errorWriteRequired": "Para conectar você precisa de permissão de escrita no orçamento. Peça a um administrador.",

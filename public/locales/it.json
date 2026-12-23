@@ -1602,6 +1602,7 @@
             "errorNotAvailable": "Il collegamento bancario non è configurato. Chiedi a un amministratore di configurarlo nelle impostazioni.",
             "errorInstitutionInvalid": "Questa Sparkasse non è disponibile. Scegline una dalla lista.",
             "errorAlreadyLinked": "Uno dei conti è stato collegato nel frattempo. Ricomincia il collegamento.",
+            "errorConnectedDelete": "Questo conto è collegato a una banca. Scollegalo prima.",
             "errorPrivateShared": "Privato è possibile solo se la famiglia usa budget separati. Scegli «Condiviso» e riprova.",
             "errorTargetInvalid": "Il conto del budget scelto non è più disponibile. Scegline un altro o creane uno nuovo.",
             "errorWriteRequired": "Per collegare ti serve il permesso di scrittura sul budget. Chiedi a un amministratore.",

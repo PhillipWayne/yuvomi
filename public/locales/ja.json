@@ -1602,6 +1602,7 @@
             "errorNotAvailable": "銀行連携が設定されていません。管理者に設定を依頼してください。",
             "errorInstitutionInvalid": "この Sparkasse は提供されていません。一覧から選んでください。",
             "errorAlreadyLinked": "いずれかの口座がその間に連携されました。連携を最初からやり直してください。",
+            "errorConnectedDelete": "この口座は銀行に接続されています。先に接続を解除してください。",
             "errorPrivateShared": "非公開は、世帯が個別の家計簿を使っている場合にのみ選べます。「共有」を選んでもう一度お試しください。",
             "errorTargetInvalid": "選んだ家計簿の口座は利用できなくなりました。別の口座を選ぶか、新しく作成してください。",
             "errorWriteRequired": "連携するには家計簿への書き込み権限が必要です。管理者に相談してください。",

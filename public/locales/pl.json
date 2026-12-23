@@ -1788,6 +1788,7 @@
             "errorNotAvailable": "Połączenie z bankiem nie jest skonfigurowane. Poproś administratora o skonfigurowanie go w ustawieniach.",
             "errorInstitutionInvalid": "Ta Sparkasse nie jest oferowana. Wybierz jedną z listy.",
             "errorAlreadyLinked": "Jedno z kont zostało w międzyczasie połączone. Zacznij łączenie od nowa.",
+            "errorConnectedDelete": "To konto jest połączone z bankiem. Najpierw rozłącz połączenie.",
             "errorPrivateShared": "Prywatne jest możliwe tylko wtedy, gdy gospodarstwo używa oddzielnych budżetów. Wybierz „Wspólne” i spróbuj ponownie.",
             "errorTargetInvalid": "Wybrane konto budżetu nie jest już dostępne. Wybierz inne lub utwórz nowe.",
             "errorWriteRequired": "Do łączenia potrzebujesz prawa zapisu w budżecie. Zapytaj administratora.",

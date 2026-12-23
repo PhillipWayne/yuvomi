@@ -1258,3 +1258,33 @@ test('Texte: budget.limits.* in allen 27 Sprachen, übersetzt und mit denselben 
   assert.equal(deLimits.noticeOver, '{{category}}: {{spent}} von {{limit}}, {{over}} überschritten');
   assert.match(deLimits.consentExpiring, /^Freigabe für „\{\{account\}\}“ läuft am \{\{date\}\} ab\.$/);
 });
+
+test('Löschen eines verbundenen Kontos: der Dialog bietet es nicht an, die Absage des Servers nennt den nächsten Schritt', async () => {
+  const { budgetError } = await import('../public/pages/budget/refusals.ts');
+  const { openAccountModal } = await import('../public/pages/budget/dialogs/account.ts');
+  g.__tDict = dict;
+  const sentence = deBank.errorConnectedDelete;
+  assert.match(sentence, /Trenne zuerst die Verbindung/);
+
+  // Die Absage 409 bank_account_connected kommt als übersetzter Satz, nicht als allgemeiner.
+  const refused = budgetError({ status: 409, data: { reason: 'bank_account_connected' } });
+  assert.equal(refused.message, sentence);
+  assert.equal(refused.fields, null);
+
+  /** @param {any} account */
+  const opened = (account) => {
+    /** @type {any} */
+    let options = null;
+    g.__openModal = (/** @type {any} */ o) => { options = o; };
+    openAccountModal(account);
+    return mountedMarkup(options);
+  };
+  const linked = opened({ ...OWN_LINKED, id: 5, starting_balance: 0 });
+  assert.doesNotMatch(linked, /id="am-delete"/, 'kein Löschen-Knopf, der „gelöscht“ meldet');
+  assert.match(linked, /id="am-delete-linked"/);
+  assert.ok(linked.includes(sentence), 'stattdessen der Satz mit dem nächsten Schritt');
+
+  const plain = opened({ ...OWN_LINKED, id: 6, starting_balance: 0, bank: undefined });
+  assert.match(plain, /id="am-delete"/, 'ein Konto ohne Verbindung lässt sich weiter löschen');
+  assert.doesNotMatch(plain, /am-delete-linked/);
+});

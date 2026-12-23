@@ -181,6 +181,8 @@ export const BUDGET_REFUSALS = new Map([
   ['account_credit_bank_invalid', ['#am-credit-bank', BUDGET_SAVE_FAILED]],
   ['account_type_invalid', ['#am-type', BUDGET_SAVE_FAILED]],
   ['account_has_transfers', [null, 'budget.accountHasTransfers']],
+  // Verbundenes Konto: erst ueber "Verbindung trennen" loesen (DELETE /budget/bank/accounts/:id).
+  ['bank_account_connected', [null, 'budget.bank.errorConnectedDelete']],
   ['account_color_invalid', [null, BUDGET_SAVE_FAILED]],
   ['account_currency_invalid', [null, 'budget.loanCurrencyInvalid']],
   // Kategorie aus dem Buchungsdialog (categories.js) - die Saetze der Verwaltung.

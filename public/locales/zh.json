@@ -1602,6 +1602,7 @@
             "errorNotAvailable": "尚未设置银行连接。请让管理员在设置中进行设置。",
             "errorInstitutionInvalid": "不提供此 Sparkasse。请从列表中选择。",
             "errorAlreadyLinked": "其中一个账户在此期间已被关联。请重新开始关联。",
+            "errorConnectedDelete": "此账户已连接到银行。请先断开连接。",
             "errorPrivateShared": "只有家庭使用分开的预算时才能选择私密。请选择“共享”后重试。",
             "errorTargetInvalid": "所选预算账户已不可用。请选择其他账户或新建一个。",
             "errorWriteRequired": "关联需要预算的写入权限。请咨询管理员。",

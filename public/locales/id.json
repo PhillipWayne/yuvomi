@@ -1620,6 +1620,7 @@
             "errorNotAvailable": "Koneksi bank belum disiapkan. Minta admin menyiapkannya di pengaturan.",
             "errorInstitutionInvalid": "Sparkasse ini tidak tersedia. Pilih salah satu dari daftar.",
             "errorAlreadyLinked": "Salah satu rekening sudah terhubung sementara itu. Mulai menghubungkan lagi.",
+            "errorConnectedDelete": "Akun ini terhubung ke bank. Putuskan sambungannya terlebih dahulu.",
             "errorPrivateShared": "Pribadi hanya bisa jika rumah tangga memakai anggaran terpisah. Pilih \"Bersama\" lalu coba lagi.",
             "errorTargetInvalid": "Akun anggaran yang dipilih sudah tidak tersedia. Pilih yang lain atau buat yang baru.",
             "errorWriteRequired": "Untuk menghubungkan, Anda perlu izin menulis di anggaran. Tanyakan kepada admin.",

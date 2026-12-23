@@ -1689,6 +1689,7 @@
             "errorNotAvailable": "Bankovní připojení není nastavené. Požádejte administrátora, aby ho nastavil v nastavení.",
             "errorInstitutionInvalid": "Tato Sparkasse není nabízena. Vyberte jednu ze seznamu.",
             "errorAlreadyLinked": "Jeden z účtů byl mezitím připojen. Začněte připojování znovu.",
+            "errorConnectedDelete": "Tento účet je propojen s bankou. Nejdřív propojení zruš.",
             "errorPrivateShared": "Soukromý je možný jen tehdy, když domácnost používá oddělené rozpočty. Vyberte „Sdílený“ a zkuste to znovu.",
             "errorTargetInvalid": "Vybraný účet rozpočtu už není k dispozici. Vyberte jiný nebo založte nový.",
             "errorWriteRequired": "K připojení potřebujete právo zápisu do rozpočtu. Zeptejte se administrátora.",

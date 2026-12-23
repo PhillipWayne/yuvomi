@@ -1602,6 +1602,7 @@
             "errorNotAvailable": "Kết nối ngân hàng chưa được thiết lập. Hãy nhờ quản trị viên thiết lập trong phần cài đặt.",
             "errorInstitutionInvalid": "Sparkasse này không được cung cấp. Hãy chọn một mục trong danh sách.",
             "errorAlreadyLinked": "Một trong các tài khoản đã được kết nối trong lúc này. Hãy bắt đầu kết nối lại.",
+            "errorConnectedDelete": "Tài khoản này đã kết nối với ngân hàng. Hãy ngắt kết nối trước.",
             "errorPrivateShared": "Riêng tư chỉ dùng được khi hộ gia đình dùng ngân sách riêng. Hãy chọn \"Chia sẻ\" rồi thử lại.",
             "errorTargetInvalid": "Tài khoản ngân sách đã chọn không còn khả dụng. Hãy chọn tài khoản khác hoặc tạo tài khoản mới.",
             "errorWriteRequired": "Để kết nối, bạn cần quyền ghi trong ngân sách. Hãy hỏi quản trị viên.",

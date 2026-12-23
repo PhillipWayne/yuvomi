@@ -1620,6 +1620,7 @@
             "errorNotAvailable": "Hindi pa naka-set up ang koneksyon sa bangko. Hilingin sa isang administrator na i-set up ito sa mga setting.",
             "errorInstitutionInvalid": "Hindi inaalok ang Sparkasse na ito. Pumili ng isa mula sa listahan.",
             "errorAlreadyLinked": "Nakakonekta na ang isa sa mga account habang naghihintay. Simulan ulit ang pagkonekta.",
+            "errorConnectedDelete": "Ang account na ito ay nakakonekta sa isang bangko. Putulin muna ang koneksyon.",
             "errorPrivateShared": "Posible lang ang pribado kung hiwalay ang mga budget ng sambahayan. Piliin ang \"Shared\" at subukan muli.",
             "errorTargetInvalid": "Hindi na available ang napiling account sa budget. Pumili ng iba o gumawa ng bago.",
             "errorWriteRequired": "Kailangan mo ng pahintulot na magsulat sa budget para makakonekta. Magtanong sa isang administrator.",

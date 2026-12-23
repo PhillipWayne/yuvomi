@@ -1602,6 +1602,7 @@
             "errorNotAvailable": "De bankkoppeling is niet ingesteld. Vraag een beheerder om die in de instellingen in te stellen.",
             "errorInstitutionInvalid": "Deze Sparkasse wordt niet aangeboden. Kies er een uit de lijst.",
             "errorAlreadyLinked": "Een van de rekeningen is intussen al gekoppeld. Begin opnieuw met koppelen.",
+            "errorConnectedDelete": "Deze rekening is verbonden met een bank. Verbreek eerst de verbinding.",
             "errorPrivateShared": "Privé kan alleen als het huishouden gescheiden budgetten gebruikt. Kies \"Gedeeld\" en probeer het opnieuw.",
             "errorTargetInvalid": "De gekozen budgetrekening is niet meer beschikbaar. Kies een andere of maak een nieuwe aan.",
             "errorWriteRequired": "Om te koppelen heb je schrijfrechten op het budget nodig. Vraag een beheerder.",

@@ -1602,6 +1602,7 @@
             "errorNotAvailable": "尚未設定銀行連線。請請管理員在設定中進行設定。",
             "errorInstitutionInvalid": "不提供此 Sparkasse。請從清單中選擇。",
             "errorAlreadyLinked": "其中一個帳戶在此期間已被連結。請重新開始連結。",
+            "errorConnectedDelete": "此帳戶已連線到銀行。請先中斷連線。",
             "errorPrivateShared": "只有家庭使用分開的預算時才能選擇私人。請選擇「共用」後再試一次。",
             "errorTargetInvalid": "所選預算帳戶已無法使用。請選擇其他帳戶或建立新的。",
             "errorWriteRequired": "連結需要預算的寫入權限。請洽詢管理員。",
