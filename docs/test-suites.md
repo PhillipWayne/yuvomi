@@ -8,10 +8,10 @@ Neue Suite - drei Schritte, alle drei Pflicht: (1) `test/test-[module].js` anleg
 
 ## Bank-Integration (Sparkassen)
 
-Jede Suite ist zunächst ein Platzhalter mit einem übersprungenen Test (`test.skip`); die Fachlogik füllt sie in späteren Tasks.
+Suiten, die noch als Platzhalter markiert sind, enthalten einen übersprungenen Test (`test.skip`); die Fachlogik füllt sie in späteren Tasks. Der nachgebaute Vermittlungsdienst `test/fake-enablebanking.js` (`startFakeEnableBanking()`, node:http auf freiem Loopback-Port) steht allen Bank-Suiten zur Verfügung; Störungen plant `failNext({ endpoint, kind, page?, retryAfter? })`, Erneuerungen `grantNext(keys)`, widerrufene Sessions stehen in `revokedSessions`.
 
 ```bash
-npm run test:bank-provider  # Vermittlungsdienst-Anbindung (Platzhalter, übersprungen bis zur Fachlogik)
+npm run test:bank-provider  # Dienst-Adapter B1 und Institutsliste B2 gegen die Attrappe test/fake-enablebanking.js: alle Endpunkte, Seiten über continuation_key (auch leere Seite, wiederholter Schlüssel), Vorzeichen aus credit_debit_indicator, nur BOOK, jede Zeile der Fehlertabelle, keine Wiederholung, Abbruch mitten im Abruf, Basisadresse nur https oder Loopback (NFA-014), JWT RS256, Erneuerung mit allen/einem Teil/keinem Konto, Protokoll ohne Daten (NFA-017), nur Sparkassen plus Mock-Bank der Testumgebung (NFA-025), kein anderer Code kennt die API
 npm run test:bank-secrets  # Verschlüsselte Zugangsdaten und Kennungen (NFA-009, NFA-010; Platzhalter)
 npm run test:bank-access  # Zugriffsrechte der Bank-Routen (Platzhalter)
 npm run test:bank-link-flow  # Verbindungsablauf mit Weiterleitung und Kontenauswahl (FA-002; Platzhalter)
