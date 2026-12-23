@@ -181,6 +181,93 @@ function bankFlowPaths() {
 const BANK_ACCOUNT_ID = { name: 'id', in: 'path', required: true, description: 'Linked account (`budget_bank_accounts.id`, `accounts[].id` of `GET /bank/connections`).', schema: { type: 'integer', minimum: 1 } };
 const OWNER_REASONS = 'Not a positive integer: `400` `bank_account_invalid`; unknown: `404` `bank_account_not_found`; another person\'s account, administrators included: `403` `bank_not_owner`.';
 
+const RULE_ID = { name: 'id', in: 'path', required: true, description: 'Rule id (positive integer).', schema: { type: 'string' } };
+const RULE_REASONS = 'A refused input is `400` with a `reason` and `params.field` naming the field: `bank_rule_term_invalid` (`term`, 2 to 100 characters after trimming), `bank_rule_field_invalid` (`field`), `bank_rule_category_invalid` (`category`, an existing expense or income category) or `bank_rule_subcategory_invalid` (`subcategory`, one of that category). Unknown rule or one of another person, administrators included: `404` `bank_rule_not_found`.';
+const RULE_BODY = {
+  required: true,
+  content: {
+    'application/json': {
+      schema: {
+        type: 'object',
+        properties: {
+          term: { type: 'string', description: 'Search term, 2 to 100 characters; matches when contained in the field, case-insensitive.' },
+          field: { type: 'string', description: '`merchant`, `remittance` or `both`.' },
+          category: { type: 'string', description: 'Key of an existing expense or income category.' },
+          subcategory: { type: ['string', 'null'], description: 'Optional key of a subcategory of `category`.' },
+        },
+      },
+    },
+  },
+};
+const RULE_FIELDS = '`{ id, term, field, category, subcategory, sort_order, valid, created_at, updated_at }`; `valid` is false when the category (or the subcategory) was deleted: such a rule stays in the list but is skipped on fetch and by apply';
+
+/** Categorisation rules (B9): the own rules only (FA-012, FA-014, NFA-012). */
+function bankRulePaths() {
+  return {
+    '/api/v1/budget/bank/rules': {
+      get: op({
+        tag: 'Budget',
+        summary: 'The own categorisation rules in list order',
+        description: `\`data: [${RULE_FIELDS}]\`. Only the rules of the caller. Needs write access to the budget (\`403\` \`module_read_only\`, \`module_access_denied\`, \`bank_write_required\`).`,
+        responses: { 200: ok('The own rules in `data`'), 401: UNAUTHORIZED, 403: apiError('No write access to the budget.'), 500: SERVER_ERROR },
+      }),
+      post: op({
+        tag: 'Budget',
+        summary: 'Create a rule at the end of the list',
+        stateChanging: true,
+        description: `\`201\` \`data: { ...rule, unassigned_matches }\` with the rule as in the list; \`unassigned_matches\` counts the caller's own bank bookings in \`__unassigned__\` without a hand-chosen category that the rule matches (offer \`POST .../apply\`). ${RULE_REASONS}`,
+        requestBody: RULE_BODY,
+        responses: {
+          201: ok('The rule and `unassigned_matches` in `data`'),
+          400: apiError('A field is refused (see description).'),
+          401: UNAUTHORIZED,
+          403: apiError('No write access to the budget.'),
+          500: SERVER_ERROR,
+        },
+      }),
+    },
+    '/api/v1/budget/bank/rules/order': {
+      put: op({
+        tag: 'Budget',
+        summary: 'Set the order of the own rules',
+        stateChanging: true,
+        description: 'Body `{ ids: [..] }` names every own rule exactly once, first = highest priority; the next fetch uses the new order (the first matching rule wins). Anything else: `400` `bank_rule_order_invalid` with `params.field` `ids`. `data` is the list in the new order.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { ids: { type: 'array', maxItems: 10000, items: { type: 'integer' } } } } } } },
+        responses: { 200: ok('The rules in the new order in `data`'), 400: apiError('`bank_rule_order_invalid`.'), 401: UNAUTHORIZED, 403: apiError('No write access to the budget.'), 500: SERVER_ERROR },
+      }),
+    },
+    '/api/v1/budget/bank/rules/{id}': {
+      put: op({
+        tag: 'Budget',
+        summary: 'Change an own rule',
+        stateChanging: true,
+        description: `Replaces term, field, category and subcategory; the position stays. \`data: { ...rule, unassigned_matches }\` as when creating. Bookings already set keep their category. ${RULE_REASONS}`,
+        params: [RULE_ID],
+        requestBody: RULE_BODY,
+        responses: { 200: ok('The rule and `unassigned_matches` in `data`'), 400: apiError('A field is refused.'), 401: UNAUTHORIZED, 403: apiError('No write access to the budget.'), 404: apiError('`bank_rule_not_found`.'), 500: SERVER_ERROR },
+      }),
+      delete: op({
+        tag: 'Budget',
+        summary: 'Delete an own rule',
+        stateChanging: true,
+        description: 'Bookings the rule has set stay in their category. `data: { deleted: true }`. Unknown rule or one of another person: `404` `bank_rule_not_found`.',
+        params: [RULE_ID],
+        responses: { 200: ok('`data: { deleted: true }`'), 401: UNAUTHORIZED, 403: apiError('No write access to the budget.'), 404: apiError('`bank_rule_not_found`.'), 500: SERVER_ERROR },
+      }),
+    },
+    '/api/v1/budget/bank/rules/{id}/apply': {
+      post: op({
+        tag: 'Budget',
+        summary: 'Apply an own rule to the own unassigned bookings',
+        stateChanging: true,
+        description: 'Sets category, subcategory and `rule_id` of the caller\'s own bank bookings that are in `__unassigned__`, have `category_manual = 0` and match the rule. Every other booking stays as it is. `data: { applied }`. A rule whose category was deleted: `409` `bank_rule_invalid`. Unknown rule or one of another person: `404` `bank_rule_not_found`.',
+        params: [RULE_ID],
+        responses: { 200: ok('`data: { applied }`'), 401: UNAUTHORIZED, 403: apiError('No write access to the budget.'), 404: apiError('`bank_rule_not_found`.'), 409: apiError('`bank_rule_invalid`.'), 500: SERVER_ERROR },
+      }),
+    },
+  };
+}
+
 /** Managing the own connections (B6) and undoing a match (FA-017). */
 function bankConnectionPaths() {
   return {
@@ -363,6 +450,7 @@ export function budgetBankPaths() {
     },
     ...bankFlowPaths(),
     ...bankConnectionPaths(),
+    ...bankRulePaths(),
     '/api/v1/budget/bank/status': {
       get: op({
         tag: 'Budget',

@@ -24,6 +24,7 @@ import accountsRouter from './budget/accounts.js';
 import plansRouter from './budget/plans.js';
 import statsRouter from './budget/stats.js';
 import bankRouter from './budget/bank.js';
+import bankRulesRouter from './budget/bank-rules.js';
 
 const router = express.Router();
 
@@ -37,6 +38,7 @@ router.use(accountsRouter);
 router.use(plansRouter);
 router.use(statsRouter);
 router.use(bankRouter);
+router.use(bankRulesRouter);
 router.use(transfersRouter);
 router.use(entriesRouter);
 

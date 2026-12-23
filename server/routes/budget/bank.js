@@ -28,9 +28,7 @@ import { BankUnmatchError, unmatchEntry } from '../../services/bank/import.ts';
 import {
   BankFlowError, cancelFlow, completeFlow, createFlow, getFlow, handleCallback, listInstitutions,
 } from '../../services/bank/link-flow.ts';
-import { MODULE_ACCESS_ALLOW, moduleAccessVerdict } from '../../authorize/index.ts';
-import { sendModuleGateRefusal } from '../../middleware/gate-now.js';
-import { tokenAllows } from '../../scopes.js';
+import { requireBudgetWrite } from './bank-guard.js';
 import { getBudgetMode, maskEntries, mayEdit, presentEntry } from './helpers.js';
 
 const router = express.Router();
@@ -156,19 +154,6 @@ function flowRefusal(res, err, next) {
   return res.status(err.status).json({
     error: 'The bank connection step was refused.', code: err.status, reason: err.reason, ...(err.params ? { params: err.params } : {}),
   });
-}
-
-/**
- * Schreibrecht am Budget auch für lesende Aufrufe dieses Ablaufs (Institutsliste).
- * @param {any} req @param {any} res @param {() => void} next
- */
-function requireBudgetWrite(req, res, next) {
-  if (req.authMethod === 'api_token' && !tokenAllows(req.authScopes ?? null, 'budget', 'write')) {
-    return res.status(403).json({ error: 'Token scope does not permit this operation.', code: 403, reason: 'bank_write_required' });
-  }
-  const verdict = moduleAccessVerdict(req.sessionModuleAccess, 'budget', 'write');
-  if (verdict !== MODULE_ACCESS_ALLOW && sendModuleGateRefusal(res, verdict)) return undefined;
-  return next();
 }
 
 router.get('/bank/institutions', requireBudgetWrite, refuseWhileRestoring, validateRequest(), async (/** @type {any} */ req, /** @type {any} */ res, /** @type {any} */ next) => {
