@@ -48,7 +48,7 @@ import path from 'node:path';
 import { resolveDbPath, secretsDirFor } from './db-path.js';
 
 /** Die beiden Secrets, die dieses Modul erzeugen darf. */
-export const AUTO_SECRET_VARS = Object.freeze(['SESSION_SECRET', 'DB_ENCRYPTION_KEY']);
+export const AUTO_SECRET_VARS = Object.freeze(['SESSION_SECRET', 'DB_ENCRYPTION_KEY', 'BANK_SECRETS_KEY']);
 
 /**
  * Herkunft und Ablage je Secret, gemerkt beim Handschlag. Nicht in process.env:
@@ -266,18 +266,20 @@ export function applyAutoSecrets({
 
     if (!create) continue;
 
-    if (name === 'SESSION_SECRET') {
+    if (name === 'SESSION_SECRET' || name === 'BANK_SECRETS_KEY') {
+      // BANK_SECRETS_KEY (Bank-Integration, TE-009): wie SESSION_SECRET auch für
+      // Bestandsinstallationen, denn er schließt keine vorhandene Datei aus.
       if (!storedPath) {
         // :memory: hält auch die Sessions nur im Speicher; ein Wert für diesen
         // einen Lauf ist hier genau so dauerhaft wie alles andere.
         env[name] = generate();
         state.set(name, { origin: 'generated', storedPath: null });
-        log.info('Generated SESSION_SECRET for this run only: DB_PATH is :memory:, so there is nowhere to keep it.');
+        log.info(`Generated ${name} for this run only: DB_PATH is :memory:, so there is nowhere to keep it.`);
         continue;
       }
       env[name] = store(name, storedPath, generate(), read);
       state.set(name, { origin: 'generated', storedPath });
-      log.info(`Generated SESSION_SECRET and stored it in ${storedPath}.`);
+      log.info(`Generated ${name} and stored it in ${storedPath}.`);
       continue;
     }
 
@@ -319,7 +321,7 @@ function store(name, storedPath, value, read) {
  *
  * Für die Admin-Anzeige: einen Wert zeigen darf sie nur bei 'stored' und
  * 'generated' - bei 'env'/'file' gehört er dem Betreiber und steht dort schon.
- * @param {'SESSION_SECRET' | 'DB_ENCRYPTION_KEY'} name
+ * @param {'SESSION_SECRET' | 'DB_ENCRYPTION_KEY' | 'BANK_SECRETS_KEY'} name
  * @returns {'env' | 'file' | 'stored' | 'generated' | null}
  */
 export function secretOrigin(name) {
@@ -329,7 +331,7 @@ export function secretOrigin(name) {
 /**
  * Pfad der gespeicherten Datei, aus der der aktuelle Wert kommt bzw. in die er
  * geschrieben wurde. `null` bei 'env'/'file', ohne Wert und bei `:memory:`.
- * @param {'SESSION_SECRET' | 'DB_ENCRYPTION_KEY'} name
+ * @param {'SESSION_SECRET' | 'DB_ENCRYPTION_KEY' | 'BANK_SECRETS_KEY'} name
  * @returns {string | null}
  */
 export function storedSecretPath(name) {

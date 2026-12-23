@@ -69,6 +69,37 @@ export const BUDGET_OBJECT_VISIBILITY_VALUES = ['private', 'shared'];
 export const BUDGET_MASKED_CATEGORY = '__private__';
 
 /**
+ * Weitere reservierte Kategorieschlüssel der Bankanbindung (TE-005):
+ * '__unassigned__' sammelt Umsätze ohne passende Regel ("Nicht zugeordnet"),
+ * '__none__' steht in Händler-Filter und -Auswertung für Buchungen ohne
+ * Händler ("Ohne Händler"). Beide sind keine echten Kategorien.
+ */
+export const BUDGET_UNASSIGNED_CATEGORY = '__unassigned__';
+export const BUDGET_NONE_CATEGORY = '__none__';
+
+/**
+ * Abbildung privat/geteilt eines verbundenen Bankkontos auf die Stufe seiner
+ * Buchungen (Pflichtenheft, "Abbildung privat/geteilt"): ein privates Konto
+ * entspricht 'shared_amount' ("Nur Betrag"), ein geteiltes 'shared'. Die Stufe
+ * 'private', bei der ein Betrag für andere gar nicht zählt, nutzt die
+ * Bankanbindung nicht - der Kontostand stimmt so für alle. Alles außer
+ * 'shared' gilt als privat: die engere Antwort ist die einzige, die bei einem
+ * unerwarteten Wert keinen Zweck verrät.
+ */
+export function bankEntryVisibility(accountVisibility: unknown): 'shared' | 'shared_amount' {
+  return accountVisibility === 'shared' ? 'shared' : 'shared_amount';
+}
+
+/**
+ * Ist das verbundene Konto privat? Dann kommen beim Abgleich nur Buchungen
+ * seines Eigentümers in Frage (FA-016, A-13 bis A-15), sonst stünden Händler
+ * und Verwendungszweck eines privaten Kontos an einer Buchung, die alle sehen.
+ */
+export function bankAccountIsPrivate(accountVisibility: unknown): boolean {
+  return bankEntryVisibility(accountVisibility) !== 'shared';
+}
+
+/**
  * Liest den Haushalts-Budget-Modus aus sync_config. DB wird injiziert, damit
  * dieses Modul DB-frei/testbar bleibt und alle Call-Sites (budget.js,
  * subscriptions.js, dashboard.js) denselben Wert ohne Drift nutzen (#476/#505).
@@ -187,8 +218,10 @@ export function hidesBudgetDetails(row: BudgetRow | null | undefined, viewerId: 
 }
 
 /**
- * Entfernt die Zweck-Felder eines Eintrags für fremde Augen (#659). Betrag,
- * Datum und Konto bleiben stehen - sie sind der Grund, warum die Stufe
+ * Entfernt die Zweck-Felder eines Eintrags für fremde Augen (#659): Titel,
+ * Kategorie, Unterkategorie, Belege, Verknuepfungen und seit der Bankanbindung
+ * Haendler (`merchant`), Verwendungszweck (`remittance`) und Regel (`rule_id`).
+ * Betrag, Datum und Konto bleiben stehen - sie sind der Grund, warum die Stufe
  * existiert. Der Aufrufer liefert `details_hidden`, das Frontend setzt daraus
  * ein übersetztes Ersatzlabel; der Server schickt bewusst keinen fertigen Text,
  * damit die Maske nicht an einer Sprache klebt.
@@ -205,8 +238,16 @@ export function maskBudgetEntry<T extends BudgetRow>(row: T, viewerId: unknown, 
     title: '',
     category: BUDGET_MASKED_CATEGORY,
     subcategory: '',
+    // Haendler und Verwendungszweck der Bank nennen den Zweck woertlich, die
+    // Regel, die die Kategorie gesetzt hat, fuehrt zu ihr (FA-007, NFA-011).
+    merchant: null,
+    remittance: null,
+    rule_id: null,
     details_hidden: true,
   };
+  // Der Zustand vor dem Abgleich traegt die Rohdaten des Bankumsatzes und
+  // verlaesst den Server ohnehin nie; hier faellt er auch fuer fremde Augen weg.
+  delete masked.bank_match_prev;
   // Verknüpfungen verraten den Zweck genauso wie der Titel: ein Beleg heisst
   // nach dem, wofür er ausgestellt wurde, und ein verknüpfter Gegenstand ist
   // der Zweck selbst. Beide fallen deshalb mit weg.

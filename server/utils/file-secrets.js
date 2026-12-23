@@ -23,6 +23,7 @@ import { readFileSync, statSync } from 'node:fs';
 export const FILE_SECRET_VARS = Object.freeze([
   'SESSION_SECRET',
   'DB_ENCRYPTION_KEY',
+  'BANK_SECRETS_KEY',
   'GOOGLE_CLIENT_SECRET',
   'GOOGLE_DRIVE_CLIENT_SECRET',
   'MS_CLIENT_SECRET',

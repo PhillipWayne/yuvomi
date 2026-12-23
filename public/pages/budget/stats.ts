@@ -38,6 +38,15 @@ interface StatsCategory {
   category: string;
   income: number;
   expenses: number;
+  /** Anzahl der Buchungen der Kategorie im Zeitraum (B14). */
+  count?: number;
+}
+
+/** Ein Haendler der Auswertung (B14, FA-007): nur Ausgaben, `expenses` ist negativ. */
+interface StatsMerchant {
+  merchant: string;
+  expenses: number;
+  count: number;
 }
 
 interface StatsComparison {
@@ -52,6 +61,7 @@ interface StatsData {
   totals: { income: number; expenses: number };
   series: StatsSeriesPoint[];
   byCategory: StatsCategory[];
+  byMerchant?: StatsMerchant[];
   comparison?: StatsComparison | null;
   plans?: Record<string, number | string> | null;
 }
@@ -63,6 +73,10 @@ interface StatsCtx {
   scope: string;
   formatAmount: (n: number, currency?: string) => string;
   categoryLabel: (category: any) => string;
+  /** Der Name eines Haendlers, Sammelposten uebersetzt (B14). */
+  merchantLabel?: (merchant: string) => string;
+  /** Oeffnet die Buchungen des Zeitraums zu einem Haendler oder einer Kategorie (B14). */
+  onOpenEntries?: ((query: { from: string; to: string; merchant?: string; category?: string }) => void) | null;
   expenseCategoryKeys: string[];
   range: string;
   anchor: string;
@@ -96,6 +110,9 @@ interface StatsDonutSlice {
 // Zeitraum und Anker gehören dem Modul (budget.js) und kommen über ctx herein.
 // Vorher hielt dieser View beides selbst - damit gab es zwei Zeitachsen im selben
 // Modul, die nie synchron waren (Critique 2026-07-30, P1).
+/** Welche Aufschluesselung die Auswertung zeigt: nach Kategorie oder nach Haendler (B14). */
+let statsBy: 'category' | 'merchant' = 'category';
+
 const view: StatsView = { range: 'month', anchor: null, data: null, prev: null, error: false, ctx: null, root: null as unknown as Element };
 
 const RANGE_LABEL_KEYS: Record<string, string> = { week: 'budget.statsRangeWeek', month: 'budget.statsRangeMonth', year: 'budget.statsRangeYear' };
@@ -283,6 +300,7 @@ function renderBodyContent(body: HTMLElement): void {
   renderTrendChart();
   watchTrendBreakpoint(view.root);
   renderCatBars();
+  wireBy();
   renderDonut();
   renderExport();
 }
@@ -342,10 +360,16 @@ function previousPeriodLabel(prev: StatsData | null | undefined): string {
 function renderCatBars(): void {
   const host = view.root.querySelector('#budget-stats-cat');
   if (!host) return;
+  if (statsBy === 'merchant' && view.data!.byMerchant) { renderMerchantBars(host); return; }
   const hasPrev = !!view.prev;
   // Budgetplan-Ziele nur im Monatsbereich einblenden — dort deckt sich der
   // Zeitraum exakt mit dem stetigen Monatsplan (kein irreführendes Hochskalieren).
   const plans: Record<string, number | string> = view.data!.range === 'month' ? (view.data!.plans || {}) : {};
+  // Die Anzahl gehoert zur Kategorie, nicht zur Richtung: steht sie in beiden
+  // Bloecken (Einnahmen UND Ausgaben), liesse sich die Zahl keinem zuordnen.
+  const counts = (kind: string) => new Map((view.data!.byCategory ?? [])
+    .filter((c) => c.count != null && (kind === 'expenses' ? c.income === 0 : c.expenses === 0))
+    .map((c) => [c.category, c.count as number]));
   const blocks = [
     { kind: 'expenses', labelKey: 'budget.statsExpenses' },
     { kind: 'income', labelKey: 'budget.statsIncome' },
@@ -355,12 +379,12 @@ function renderCatBars(): void {
     const rows: StatsRow[] = [...new Set([...now.keys(), ...before.keys()])]
       .map((category) => ({ category, amount: now.get(category) ?? 0, prev: before.get(category) ?? 0 }))
       .sort((x, y) => (Math.abs(y.amount) - Math.abs(x.amount)) || (Math.abs(y.prev) - Math.abs(x.prev)));
-    return { ...b, rows };
+    return { ...b, rows, counts: counts(b.kind) };
   }).filter((b) => b.rows.some((r) => r.amount !== 0));
   if (!blocks.length) return;
 
   const colors = categoryColorIndex(view.data!.byCategory, view.ctx!.expenseCategoryKeys);
-  const blocksMarkup = blocks.map(({ kind, labelKey, rows }) => {
+  const blocksMarkup = blocks.map(({ kind, labelKey, rows, counts: countOf }) => {
     // DAS EIGENE MAXIMUM DES BLOCKS, wie im Monats-Diagramm - samt der Ziele
     // (Critique R19): eine Zielmarke ueber dem groessten Betrag klemmte vorher
     // per Math.min an der Kante und sagte damit "Ziel erreicht", wo noch Luft war.
@@ -410,12 +434,14 @@ function renderCatBars(): void {
         : nothing;
       return html`
         <div class="budget-bar-row budget-bar-row--compare">
-          <div class="budget-bar-row__label" title="${catLabel}">${catLabel}</div>
+          ${openAttrs({ category: r.category }).open
+    ? html`<button type="button" class="budget-bar-row__label budget-bar-row__label--link" data-stats-category="${r.category}" title="${catLabel}">${catLabel}</button>`
+    : html`<div class="budget-bar-row__label" title="${catLabel}">${catLabel}</div>`}
           <div class="budget-bar-row__track" style="--bar-visible:${r.amount !== 0 ? 1 : 0}${fillColor}">
             <div class="budget-bar-row__fill budget-bar-row__fill--${kind}" style="--bar-scale:${scale.toFixed(4)}" ${optionalAttr('data-texture', texture ?? '')} data-bar-key="${kind}:${String(r.category)}"></div>
             ${targetMarker}
           </div>
-          <div class="budget-bar-row__amount">${fmtAmount(Math.abs(r.amount))}${share}</div>
+          <div class="budget-bar-row__amount">${fmtAmount(Math.abs(r.amount))}${share}${countText(countOf.get(r.category))}</div>
           ${hasPrev || target != null ? html`<div class="budget-bar-row__delta">${targetText}${deltaTrend}</div>` : nothing}
         </div>`;
     });
@@ -435,10 +461,105 @@ function renderCatBars(): void {
   draw(host, html`
     <div class="budget-chart-section">
       <h2 class="budget-chart-section__title">${t('budget.statsCategoryTitle')}</h2>
+      ${byToggle()}
       ${note}
       <div class="budget-chart">${blocksMarkup}</div>
     </div>`);
   growBars(host, { selector: '.budget-bar-row__fill', memo: 'budget-stats-categories' });
+}
+
+/* KATEGORIE ODER HAENDLER (B14, FA-007, FA-018). Derselbe Zeitraum, dieselbe
+ * Flaeche, eine zweite Achse: der Umschalter steht nur, wenn der Server die
+ * Haendler mitgeschickt hat. Beide Ansichten nennen Summe und Anzahl, und
+ * jede Zeile oeffnet die Buchungen des Zeitraums - die Zahl daneben ist genau
+ * die Menge, die sich dort oeffnet (openStatsEntries). */
+function byToggle(): Markup {
+  if (!view.data?.byMerchant) return nothing;
+  const item = (by: 'category' | 'merchant', labelKey: string) => html`<button type="button" class="segmented__item${statsBy === by ? ' is-active' : ''}"
+    data-stats-by="${by}" aria-pressed="${statsBy === by ? 'true' : 'false'}">${t(labelKey)}</button>`;
+  return html`<div class="segmented budget-stats__by" role="group" aria-label="${t('budget.bank.statsViewLabel')}">
+    ${item('category', 'budget.bank.statsByCategory')}${item('merchant', 'budget.bank.statsByMerchant')}
+  </div>`;
+}
+
+function countText(count: number | undefined): Markup {
+  return count == null ? nothing : html` <span class="budget-bar-row__count">${t('budget.bank.statsCount', { count })}</span>`;
+}
+
+/** Die Zeile ist ein Knopf, wenn die Seite die Buchungen dazu oeffnen kann. */
+function openAttrs(query: { merchant?: string; category?: string }): { open: boolean; attrs: Record<string, string> } {
+  const open = typeof view.ctx!.onOpenEntries === 'function' && !!view.data?.from;
+  return { open, attrs: query.merchant != null ? { 'data-stats-merchant': query.merchant } : { 'data-stats-category': String(query.category) } };
+}
+
+function renderMerchantBars(host: Element): void {
+  const rows = [...(view.data!.byMerchant ?? [])].filter((r) => r.expenses !== 0)
+    .sort((a, b) => Math.abs(b.expenses) - Math.abs(a.expenses));
+  const label = (m: string) => view.ctx!.merchantLabel?.(m) ?? m;
+  if (!rows.length) {
+    draw(host, html`<div class="budget-chart-section">
+      <h2 class="budget-chart-section__title">${t('budget.bank.statsMerchantTitle')}</h2>${byToggle()}
+      <p class="form-hint">${t('budget.bank.statsMerchantEmpty')}</p></div>`);
+    return;
+  }
+  const max = Math.max(...rows.map((r) => Math.abs(r.expenses)), 1);
+  const total = rows.reduce((sum, r) => sum + r.expenses, 0);
+  const count = rows.reduce((sum, r) => sum + r.count, 0);
+  const body = rows.map((r) => {
+    const name = label(r.merchant);
+    const { open } = openAttrs({ merchant: r.merchant });
+    const scale = Math.abs(r.expenses) / max;
+    const labelEl = open
+      ? html`<button type="button" class="budget-bar-row__label budget-bar-row__label--link" data-stats-merchant="${r.merchant}" title="${name}">${name}</button>`
+      : html`<div class="budget-bar-row__label" title="${name}">${name}</div>`;
+    return html`
+      <div class="budget-bar-row budget-bar-row--compare" data-merchant-row="${r.merchant}">
+        ${labelEl}
+        <div class="budget-bar-row__track" style="--bar-visible:1">
+          <div class="budget-bar-row__fill budget-bar-row__fill--expenses" style="--bar-scale:${scale.toFixed(4)}" data-bar-key="merchant:${r.merchant}"></div>
+        </div>
+        <div class="budget-bar-row__amount">${fmtAmount(Math.abs(r.expenses))}${countText(r.count)}</div>
+      </div>`;
+  });
+  draw(host, html`
+    <div class="budget-chart-section">
+      <h2 class="budget-chart-section__title">${t('budget.bank.statsMerchantTitle')}</h2>
+      ${byToggle()}
+      <div class="budget-chart">
+        <section class="budget-chart-block budget-chart-block--expenses" aria-labelledby="budget-stats-merchant-title">
+          <h3 class="budget-chart-block__title" id="budget-stats-merchant-title">
+            <span>${t('budget.statsExpenses')}</span>
+            <span class="budget-chart-block__total">${fmtAmount(Math.abs(total))}${countText(count)}</span>
+          </h3>
+          <div class="budget-chart-block__rows">${body}</div>
+        </section>
+      </div>
+    </div>`);
+  growBars(host, { selector: '.budget-bar-row__fill', memo: 'budget-stats-merchants' });
+}
+
+/** Klicks im Bereich: Umschalter und eine Zeile, die ihre Buchungen oeffnet. */
+function wireBy(): void {
+  const host = view.root.querySelector('#budget-stats-cat');
+  if (!host || (host as any).__byWired) return;
+  (host as any).__byWired = true;
+  host.addEventListener('click', (event) => {
+    const target = event.target as Element;
+    const toggle = target.closest<HTMLElement>('[data-stats-by]');
+    if (toggle) {
+      statsBy = toggle.dataset.statsBy === 'merchant' ? 'merchant' : 'category';
+      renderCatBars();
+      host.querySelector<HTMLElement>(`[data-stats-by="${statsBy}"]`)?.focus();
+      return;
+    }
+    const open = view.ctx?.onOpenEntries;
+    const d = view.data;
+    if (!open || !d) return;
+    const merchant = target.closest<HTMLElement>('[data-stats-merchant]');
+    if (merchant) { open({ from: d.from, to: d.to, merchant: merchant.dataset.statsMerchant as string }); return; }
+    const category = target.closest<HTMLElement>('[data-stats-category]');
+    if (category) open({ from: d.from, to: d.to, category: category.dataset.statsCategory as string });
+  });
 }
 
 // Segmente auf die Palettengröße begrenzen: alles jenseits davon fließt in eine

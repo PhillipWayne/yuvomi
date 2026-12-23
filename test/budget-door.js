@@ -24,6 +24,7 @@ const RENDERERS = /** @type {const} */ ([
   'renderLoanPaymentEntry',
   'renderLoanTransactions',
   'listToolsMenu',
+  'overviewConsentNotices',
   'monthNav',
   'budgetChip',
   'transferSummary',

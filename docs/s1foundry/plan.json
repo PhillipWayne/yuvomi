@@ -1,0 +1,692 @@
+{
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Grundlagen der Bankverbindung",
+      "description": "Prüfbefehle und Testsuiten, Datenmodell als Migrationen, Tresor für Geheimnisse und Dienst-Adapter für Enable Banking mit nachgebautem Dienst stehen. Für Haushalte ändert sich noch nichts."
+    },
+    {
+      "id": "M2",
+      "title": "Konto verbinden und Umsätze abrufen",
+      "description": "Der Administrator hinterlegt den Zugang, Mitglieder verbinden Sparkassen-Konten, rufen Umsätze auf Knopfdruck ab, erneuern, trennen und ändern die Sichtbarkeit; Umsätze kommen ohne Doppel an und werden abgeglichen (AF-1 bis AF-3, AF-7 bis AF-9)."
+    },
+    {
+      "id": "M3",
+      "title": "Auswertung, Regeln und Privatsphäre",
+      "description": "Übernommene Buchungen erscheinen mit Händler und Verwendungszweck in Liste, Suche, Export und Schnittstelle, private Konten bleiben für andere maskiert, die Statistik zeigt Ausgaben nach Händler, Nutzer pflegen eigene Regeln (AF-4, AF-5)."
+    },
+    {
+      "id": "M4",
+      "title": "Ausgabengrenzen und Hinweise",
+      "description": "Hinweise zu Haushaltsgrenzen je Person, persönliche Grenzen für private Konten und Hinweise auf den Ablauf der Freigabe erscheinen im Budget und in der Zusammenfassung des Abrufs (AF-6)."
+    },
+    {
+      "id": "M5",
+      "title": "Absicherung und Lieferung",
+      "description": "Querschnittstests für Sichtbarkeit, Geheimnisse, Rechte und weitere Banken, Browser- und Barrierefreiheitstests, Dokumentation, Prüfliste für die Abnahme und volle Testausführung."
+    }
+  ],
+  "epics": [
+    {
+      "id": "E1",
+      "milestoneId": "M1",
+      "title": "Einrichtung, Datenmodell und Dienst-Anbindung"
+    },
+    {
+      "id": "E2",
+      "milestoneId": "M2",
+      "title": "Server: Zugang, Übernahme, Abruf, Freigabe, Verbindungen"
+    },
+    {
+      "id": "E3",
+      "milestoneId": "M2",
+      "title": "Oberfläche: Einstellungen, Verbinden, Abruf, Verbindungsübersicht"
+    },
+    {
+      "id": "E4",
+      "milestoneId": "M3",
+      "title": "Server: Budget-Bestand, Händler-Statistik, Regeln"
+    },
+    {
+      "id": "E5",
+      "milestoneId": "M3",
+      "title": "Oberfläche: Buchungen, Statistik, Regelverwaltung"
+    },
+    {
+      "id": "E6",
+      "milestoneId": "M4",
+      "title": "Grenzen und Hinweise"
+    },
+    {
+      "id": "E7",
+      "milestoneId": "M5",
+      "title": "Querschnittsprüfungen"
+    },
+    {
+      "id": "E8",
+      "milestoneId": "M5",
+      "title": "Dokumentation, Abnahme und Lieferprüfung"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-001",
+      "epicId": "E1",
+      "title": "Prüfbefehle und Testsuiten einrichten",
+      "goal": "Ohne Fachlogik. Vorgaben für alle Tasks (Pflichtenheft): Bestandssoftware Yuvomi, Einbau in den Kern (TE-001), Node 24 mit löschbarer TS-Syntax und Express 5 (TE-002), lit-html ohne Framework (TE-003), Vite 8 (TE-004), SQLite mit withTx() (TE-005), keine neue npm-Abhängigkeit (TE-014), Konventionen aus CONTRIBUTING.md. In package.json: je ein Skript test:bank-provider, -secrets, -access, -link-flow, -import, -matching, -rules, -visibility, -limits, -connections, -stats, -other-bank, -ui (test-browser-loader), -browser (Puppeteer); dazu je eine Platzhalterdatei test/test-bank-*.js mit einem übersprungenen Test. Neues Skript check:bank führt nacheinander alle test:bank-* und die im Pflichtenheft genannten Bestandssuiten aus (test:budget-structure … test:migrations-append-only). Suiten in die Kette test nach den Regeln von test:suite-chain und in docs/test-suites.md eintragen. Den einzigen serverseitig gebrauchten Text budget.bank.default_title („Bankumsatz“) in allen 27 public/locales/*.json anlegen (TE-011). Das vorhandene Dockerfile im Wurzelordner bleibt unverändert und baut die Anwendung (PORT, DB_PATH=/data/yuvomi.db); kein preview.json. Selbst einmal ausführen: npm ci, npm run build, npm run typecheck, npm run lint, npm run check:bank; danach muss Chromium für Puppeteer lokal vorhanden sein, damit spätere Tasks nichts herunterladen.",
+      "area": "build",
+      "type": "setup",
+      "size": "S",
+      "isUiTask": false,
+      "requirementIds": [
+        "NFA-020"
+      ],
+      "acceptance": [
+        "npm ci, npm run build, npm run typecheck, npm run lint und npm run check:bank laufen ohne Fehler und ohne neue Baseline-Einträge.",
+        "Alle 14 Suiten test:bank-* existieren, sind in check:bank, in der Kette test (gemäß test:suite-chain) und in docs/test-suites.md eingetragen.",
+        "Keine neue Abhängigkeit in package.json; Dockerfile unverändert; Chromium für Puppeteer ist ohne weiteren Download startbar."
+      ],
+      "dependsOn": []
+    },
+    {
+      "id": "T-002",
+      "epicId": "E1",
+      "title": "Datenmodell: Migrationen für Bankverbindung, Regeln und Grenzen",
+      "goal": "Legt nach Abschnitt „Datenmodell und Datenhaltung“ (TE-005) angehängte Migrationen server/migrations/0298.ts bis 0301.ts an: Tabellen budget_bank_access, budget_bank_connections, budget_bank_accounts, budget_bank_transactions, budget_bank_rules, budget_personal_limits, budget_limit_dismissals, budget_bank_link_flows mit allen Spalten, Prüfungen und Indizes; neue Spalten an budget_entries (origin, merchant, remittance, bank_booking_date, category_manual, rule_id, bank_match_prev) und budget_accounts (bank_account_key) mit Vorgabewerten, die Bestandsdaten unverändert lassen; Indizes budget_entries(origin, category) und (merchant). baseline.sql/json mit scripts/build-schema-baseline.ts neu erzeugen, neue Tabellen in server/table-owners.ts mit Eigentümer budget eintragen. Reservierte Schlüssel __unassigned__ und __none__ als Konstanten neben __private__ definieren.",
+      "area": "build",
+      "type": "database",
+      "size": "M",
+      "isUiTask": false,
+      "requirementIds": [
+        "FA-010",
+        "FA-011",
+        "NFA-022",
+        "NFA-024"
+      ],
+      "acceptance": [
+        "test:migrations-append-only, test:schema-baseline und test:table-ownership sind grün.",
+        "Eine Bestandsdatenbank migriert ohne Datenänderung; bestehende Budget-Suiten bleiben grün.",
+        "Alle Tabellen und Spalten entsprechen dem Pflichtenheft einschließlich CHECK-Regeln und Kaskaden."
+      ],
+      "dependsOn": [
+        "T-001"
+      ]
+    },
+    {
+      "id": "T-003",
+      "epicId": "E1",
+      "title": "Tresor für Geheimnisse und BANK_SECRETS_KEY",
+      "goal": "Baustein B3 server/services/bank/secret-box.ts: AES-256-GCM mit node:crypto (TE-009), Format v1:<iv>:<tag>:<ciphertext> (base64, 12 Byte IV), Funktionen zum Ver- und Entschlüsseln; ein nicht entschlüsselbarer Wert liefert einen erkennbaren Zustand statt einer Ausnahme (NFA-022). server/utils/auto-secrets.js um BANK_SECRETS_KEY bzw. BANK_SECRETS_KEY_FILE ergänzen; fehlen beide, wird beim Start .secrets/BANK_SECRETS_KEY (32 Byte) neben der Datenbank erzeugt. Tests in test/test-bank-secrets.js.",
+      "area": "build",
+      "type": "backend",
+      "size": "S",
+      "isUiTask": false,
+      "requirementIds": [
+        "NFA-009",
+        "NFA-019",
+        "NFA-022"
+      ],
+      "acceptance": [
+        "test:bank-secrets prüft Rundlauf, Manipulationserkennung, falschen Schlüssel und das v1-Präfix.",
+        "Ohne Umgebungsvariable entsteht der Schlüssel automatisch; test:auto-secrets bleibt grün."
+      ],
+      "dependsOn": [
+        "T-001"
+      ]
+    },
+    {
+      "id": "T-004",
+      "epicId": "E1",
+      "title": "Dienst-Adapter Enable Banking, Institutsliste und nachgebauter Dienst",
+      "goal": "B1 server/services/bank/providers/types.ts (Schnittstelle BankProvider, BankProviderError mit den Codes laut Pflichtenheft) und providers/enablebanking.ts: JWT RS256 mit node:crypto (TE-008), fetch mit AbortSignal.timeout 30 s ohne Wiederholung (TE-007), ENABLEBANKING_API_URL nur https oder Loopback (NFA-014), Endpunkte /application, /aspsps, /auth, /sessions, /accounts/{uid}/balances (CLBD, ITBD, XPCD), /accounts/{uid}/transactions mit strategy=longest und continuation_key, nur status BOOK, Vorzeichen aus credit_debit_indicator, Fehlerabbildung laut Tabelle. B2 institutions.ts filtert auf Sparkassen; nur hier kommt eine weitere Bank hinzu (NFA-025). Protokolle nur mit IDs, Anzahlen, reason und HTTP-Status (NFA-017). test/fake-enablebanking.js (TE-012): node:http auf freiem Port, prüft JWT, liefert Institute (Sparkassen, Testbank, Mock-Bank), Sessions mit neuen Kontokennungen, Salden, seitenweise Umsätze auch ohne entry_reference, alle Fehlerarten, Abbruch mitten im Abruf, 429 mit Retry-After, Erneuerung mit allen/einem Teil/keinem Konto und Buchführung über widerrufene Sessions. Tests in test/test-bank-provider.js.",
+      "area": "build",
+      "type": "backend",
+      "size": "L",
+      "isUiTask": false,
+      "requirementIds": [
+        "FA-025",
+        "NFA-014",
+        "NFA-017",
+        "NFA-021",
+        "NFA-025"
+      ],
+      "acceptance": [
+        "test:bank-provider deckt alle Endpunkte, Seiten, Vorzeichen, nur BOOK und jede Zeile der Fehlertabelle gegen die Attrappe ab.",
+        "Eine http-Adresse außerhalb von Loopback wird abgelehnt.",
+        "Kein anderer Code außer B1 kennt die API des Dienstes."
+      ],
+      "dependsOn": [
+        "T-001"
+      ]
+    },
+    {
+      "id": "T-005",
+      "epicId": "E2",
+      "title": "Haushaltszugang und Routen-Grundgerüst",
+      "goal": "B4 server/services/bank/access.ts: Zugang (application_id, private_key) per verifyAccess() prüfen, erst dann mit B3 verschlüsselt in budget_bank_access speichern, ersetzen, entfernen; Entfernen widerruft alle Sessions best effort und löscht alle Verbindungen (FA-024). B12 server/routes/budget/bank.js, eingehängt in server/routes/budget.js, OpenAPI in server/openapi/paths/budget-bank.js (TE-010): GET/PUT/DELETE /bank/access (Admin; PUT/DELETE nur Sitzung, sonst 403 bank_session_required; 400 bank_access_rejected mit params.field), Antwort nur Metadaten, Rücksprungadresse aus BASE_URL bzw. Aufruf und die Anzahl privater verbundener Konten für die Warnung OP-09; GET /bank/status {available, budget_mode, can_connect, private_allowed}. Fehler mit englischem error und reason bank_* (TE-011). Ohne Zugang arbeitet das Budget wie bisher. Tests in test/test-bank-access.js.",
+      "area": "build",
+      "type": "backend",
+      "size": "M",
+      "isUiTask": false,
+      "requirementIds": [
+        "FA-001",
+        "FA-024",
+        "NFA-009",
+        "NFA-012",
+        "NFA-019"
+      ],
+      "acceptance": [
+        "test:bank-access deckt gültige und abgelehnte Zugangsdaten, Nicht-Admin, API-Token ohne Sitzung und Entfernen ab.",
+        "Keine Antwort und kein Protokoll enthält Zugangsdaten im Klartext.",
+        "test:openapi-coverage und test:openapi-structure sind grün."
+      ],
+      "dependsOn": [
+        "T-002",
+        "T-003",
+        "T-004"
+      ]
+    },
+    {
+      "id": "T-006",
+      "epicId": "E2",
+      "title": "Übernahme: Kennung, Dublettenschutz, Abgleich, Regeln",
+      "goal": "B7 server/services/bank/import.ts mit normalize.ts, matcher.ts, rules-engine.ts: übernimmt ProviderTxn[] eines Kontos synchron in einem withTx() in der Reihenfolge Schritt 1 bis 6 des Pflichtenhefts: txn_key bilden und bekannte Kennungen verwerfen (auch gelöschte Buchungen), wiederkehrende Vorkommen erzeugen, Abgleich nach FA-016 (gleicher Betrag in Cent, ≤ 5 Tage, eindeutig kleinster Abstand, bei privatem Konto nur Buchungen des Eigentümers), neue Buchungen mit origin='bank', Titel, Sichtbarkeit shared bzw. shared_amount, Kategorie über die erste passende Regel (NFC, enthält, ohne Groß/Klein) sonst __unassigned__, category_manual-Buchungen unberührt; Register, last_sync_at, Saldo, oldest_booking_date, imported_count, Suchindex. Bei neu angelegtem Budget-Konto Anfangsbestand = Saldo − Summe gebuchter Buchungen (FA-004). B11: renewBooking() und Zurücknehmen unverändert aus server/routes/subscriptions.js nach server/services/subscription-renewal.js verschieben. Tests in test/test-bank-import.js (inkl. 2.000 Umsätze < 30 s) und test/test-bank-matching.js.",
+      "area": "build",
+      "type": "backend",
+      "size": "L",
+      "isUiTask": false,
+      "requirementIds": [
+        "FA-004",
+        "FA-008",
+        "FA-010",
+        "FA-011",
+        "FA-013",
+        "FA-015",
+        "FA-016",
+        "NFA-006",
+        "NFA-015",
+        "NFA-023"
+      ],
+      "acceptance": [
+        "test:bank-matching deckt alle Akzeptanzkriterien von FA-016 ab, auch Abo-Zahlung und bereits verbundene Buchung.",
+        "test:bank-import deckt FA-010, FA-011, FA-013, FA-015 und den Anfangsbestand aus FA-004 ab; 2.000 Umsätze dauern unter 30 s.",
+        "Bestehende Abo-Suiten (test:subscriptions, test:subscription-booking-races) bleiben grün."
+      ],
+      "dependsOn": [
+        "T-002",
+        "T-004"
+      ]
+    },
+    {
+      "id": "T-007",
+      "epicId": "E2",
+      "title": "Abruf auf Knopfdruck: Aufträge und Routen",
+      "goal": "B8 server/services/bank/sync-jobs.ts: Abruf nur auf Anstoß über runDbJob(), höchstens ein Auftrag je Person, Fortschritt und Ergebnis im Speicher; je Konto asynchron Saldo und alle Seiten holen (Erstabruf longest, danach last_sync_at − 7 Tage), dann B7 in einem kurzen synchronen Schritt; Fehler eines Kontos als dessen Ergebnis, andere laufen weiter; abgelaufene Freigabe ruft nicht ab (409 bank_consent_expired, bei nicht freigegebenem Konto bank_account_not_granted), consent_expired setzt revoked_at bzw. Ablauf; kein Zeitplan, kein Takt. Routen in bank.js und OpenAPI: POST /bank/sync {account_id?} (nur Eigentümer, 202 {job_id}), GET /bank/sync/:jobId (nur Starter) mit neu, abgeglichen, nicht zugeordnet, Zeitraum und Fehler je Konto mit reason und retryAfter. Tests in test-bank-import.js ergänzen: Abbruch mitten im Abruf ohne halben Zustand, Antwortzeit einer anderen Route während des Abrufs (NFA-008).",
+      "area": "build",
+      "type": "backend",
+      "size": "M",
+      "isUiTask": false,
+      "requirementIds": [
+        "FA-008",
+        "FA-009",
+        "FA-025",
+        "NFA-008",
+        "NFA-012",
+        "NFA-021",
+        "NFA-023"
+      ],
+      "acceptance": [
+        "Drei neue Umsätze ergeben „3 neu“; Fehler eines von zwei Konten lässt das andere übernehmen.",
+        "Ohne Anstoß stellt Yuvomi keine Anfrage an die Attrappe; Nicht-Eigentümer erhalten 403.",
+        "Ein unterbrochener und wiederholter Abruf legt jeden Umsatz genau einmal an."
+      ],
+      "dependsOn": [
+        "T-005",
+        "T-006"
+      ]
+    },
+    {
+      "id": "T-008",
+      "epicId": "E2",
+      "title": "Freigabe-Ablauf: Verbinden, Rücksprung, Kontenauswahl, Erneuern",
+      "goal": "B5 server/services/bank/link-flow.ts nach „Zusammenspiel“: Vorgang in budget_bank_link_flows (id = state, 32 Byte, an Person und Sitzungs-Hash gebunden, 15 Minuten, einmal verwendbar, NFA-013), Weiterleitung über startAuthorization, Rücksprung tauscht code gegen Session, speichert Ergebnis verschlüsselt; Kontenauswahl (nur Euro-Girokonten mit IBAN und noch nicht verbunden wählbar, iban_last4); complete legt in einem withTx() Verbindung, verbundene Konten (account_key = SHA-256 der IBAN, bank_account_key am Budget-Konto) und ggf. neues Girokonto an, lehnt privat im gemeinsamen Modus ab, startet über B8 die Erstübernahme; Abbruch löscht Vorgang und Session. Erneuern (kind renew) ordnet Konten über account_key zu, nicht wieder freigegebene erhalten account_ref_enc = NULL, 409 bank_renew_no_accounts, alte Session best effort widerrufen. Routen in bank.js und OpenAPI: GET /bank/institutions, POST /bank/flows, GET /bank/callback, GET/DELETE /bank/flows/:id, POST /bank/flows/:id/complete. Kein Eingabefeld für Bankdaten. Tests in test/test-bank-link-flow.js.",
+      "area": "build",
+      "type": "backend",
+      "size": "L",
+      "isUiTask": false,
+      "requirementIds": [
+        "FA-002",
+        "FA-003",
+        "FA-005",
+        "FA-006",
+        "FA-023",
+        "NFA-010",
+        "NFA-012",
+        "NFA-013",
+        "NFA-015"
+      ],
+      "acceptance": [
+        "Rücksprung mit fremdem, abgelaufenem oder bereits verwendetem state legt keine Verbindung an.",
+        "Abbruch bei der Sparkasse hinterlässt weder Verbindung noch Konto noch Buchung; nur gewählte Konten werden übernommen.",
+        "Erneuern mit allen, einem Teil und keinem Konto verhält sich wie im Pflichtenheft; Buchungen und last_sync_at bleiben."
+      ],
+      "dependsOn": [
+        "T-007"
+      ]
+    },
+    {
+      "id": "T-009",
+      "epicId": "E2",
+      "title": "Verbindungen verwalten: Übersicht, Sichtbarkeit, Angleichen, Trennen, Abgleich aufheben",
+      "goal": "B6 server/services/bank/connections.ts: Übersicht eigener Verbindungen mit Zustand (active, expiring ab 7 Tagen, expired, revoked; je Konto not_granted) in Zeitzone des Haushalts; Sichtbarkeitswechsel in einem withTx() über das Register wie unter „Sichtbarkeit ändern“ (fremde abgeglichene Buchungen verlieren bzw. erhalten merchant/remittance aus bank_match_prev.txn, Suchindex); align-balance für vorhandene Konten (FA-004); Trennen: nur Kontozeile löschen, beim letzten Konto vorher revokeSession() best effort und Verbindung löschen. Abgleich aufheben (FA-017) über B7/B11: Zustand aus bank_match_prev wiederherstellen, eigene Buchung aus txn anlegen (Register kind created), 409 bank_unmatch_stale, Antwort maskiert. server/services/user-removal.js widerruft Verbindungen best effort. Routen in bank.js und OpenAPI: GET /bank/connections, PATCH/DELETE /bank/accounts/:id, POST /bank/accounts/:id/align-balance, POST /bank/entries/:id/unmatch, mit Eigentümer- bzw. Schreibrechtprüfung. Tests in test/test-bank-connections.js.",
+      "area": "build",
+      "type": "backend",
+      "size": "L",
+      "isUiTask": false,
+      "requirementIds": [
+        "FA-004",
+        "FA-005",
+        "FA-017",
+        "FA-022",
+        "FA-024",
+        "NFA-012",
+        "NFA-016"
+      ],
+      "acceptance": [
+        "Trennen eines von zwei Konten widerruft die Session nicht, das letzte Konto schon (Buchführung der Attrappe); alle Buchungen bleiben.",
+        "Erneutes Verbinden desselben Kontos erzeugt keine Doppel; FA-017-Kriterien sind grün.",
+        "Nicht-Eigentümer werden bei PATCH, DELETE und align-balance abgewiesen."
+      ],
+      "dependsOn": [
+        "T-008"
+      ]
+    },
+    {
+      "id": "T-010",
+      "epicId": "E3",
+      "title": "Oberfläche: Bankverbindung in den Haushaltseinstellungen",
+      "goal": "B14 public/settings/pages/admin-bank.ts (TE-003): nur für Administratoren; Zugang eintragen (Application-ID, privater Schlüssel), Prüfergebnis bzw. Fehler am Feld, danach nur „hinterlegt“, von wem, seit wann, zuletzt geprüft, Rücksprungadresse zum Kopieren, Ersetzen und Entfernen mit Bestätigung; nicht entschlüsselbarer Zugang als „neu eintragen“. public/settings/pages/modules-options.ts: einmalige Bestätigung mit Anzahl privater verbundener Konten vor Umstellung auf gemeinsames Budget (OP-09). Nur Bausteine aus DESIGN.md, Texte unter settings.bank.* in allen 27 Sprachen (TE-011). Modultests in test/test-bank-ui.js.",
+      "area": "build",
+      "type": "frontend",
+      "size": "M",
+      "isUiTask": true,
+      "requirementIds": [
+        "FA-001",
+        "FA-006",
+        "NFA-001",
+        "NFA-002",
+        "NFA-003",
+        "NFA-004"
+      ],
+      "acceptance": [
+        "Nicht-Admins sehen den Bereich nicht; Zugangsdaten werden nach dem Speichern nie angezeigt.",
+        "Die Warnung vor dem Umstellen erscheint nur bei privaten verbundenen Konten und nennt deren Anzahl.",
+        "test:bank-ui, test:i18n, test:i18n-translated und test:frontend-audit sind ohne neue Ausnahmen grün."
+      ],
+      "dependsOn": [
+        "T-005"
+      ]
+    },
+    {
+      "id": "T-011",
+      "epicId": "E3",
+      "title": "Oberfläche: Bankkonto verbinden und Umsätze abrufen",
+      "goal": "B14 public/pages/budget/dialogs/bank-connect.ts: „Bankkonto verbinden“ im Tab Konten (accounts.ts) nur bei available und Schreibrecht; durchsuchbare Institutsliste, Weiterleitung, Rückkehr über bank_flow bzw. bank_flow_error, Kontenauswahl mit Name und iban_last4, nicht wählbare Konten mit Grund, je Konto neues Konto (Name vorbelegt) oder vorhandenes, Sichtbarkeit (Vorgabe geteilt; privat im gemeinsamen Modus deaktiviert mit Begründung), Abbrechen; drei Schritte ohne Anleitung (NFA-005). public/pages/budget/dialogs/bank-sync.ts: Schaltfläche „Umsätze abrufen“ (alle eigenen Konten), Fortschritt per Abfrage jede Sekunde mit Live-Region, Zusammenfassung (Zeitraum, neu, abgeglichen, nicht zugeordnet, Abweichung zum Saldo mit Angebot zum Angleichen), Fehler je Konto in Alltagssprache aus reason mit nächstem Schritt. Fokusführung über dialog-focus.ts, Texte unter budget.bank.* in 27 Sprachen. Modultests in test/test-bank-ui.js.",
+      "area": "build",
+      "type": "frontend",
+      "size": "L",
+      "isUiTask": true,
+      "requirementIds": [
+        "FA-002",
+        "FA-003",
+        "FA-004",
+        "FA-006",
+        "FA-008",
+        "FA-009",
+        "FA-025",
+        "NFA-001",
+        "NFA-002",
+        "NFA-003",
+        "NFA-004",
+        "NFA-005",
+        "NFA-010"
+      ],
+      "acceptance": [
+        "Ohne Zugang oder ohne Schreibrecht erscheint „Bankkonto verbinden“ nicht.",
+        "Jede reason des Abrufs wird übersetzt mit nächstem Schritt angezeigt; Fortschritt ist für Bildschirmleser angesagt.",
+        "test:bank-ui, test:i18n und test:frontend-audit sind ohne neue Ausnahmen grün."
+      ],
+      "dependsOn": [
+        "T-008",
+        "T-010"
+      ]
+    },
+    {
+      "id": "T-012",
+      "epicId": "E3",
+      "title": "Oberfläche: Verbindungsübersicht, Erneuern, Trennen, Sichtbarkeit",
+      "goal": "B14 public/pages/budget/views/bank-accounts.ts im Tab Konten: eigene Verbindungen mit Sparkasse, Kontoname, gekürzter IBAN, Budget-Konto, Sichtbarkeit, letztem Abruf, ältestem Umsatz und Anzahl, Gültigkeit und Zustand (aktiv, läuft bald ab, abgelaufen, nicht freigegeben); Abruf je Konto, „Freigabe erneuern“ (Erneuerungsvorgang über bank-connect.ts mit Anzeige wieder freigegebener Konten), Sichtbarkeit ändern (nur Eigentümer, nur getrennte Budgets), Kontostand angleichen, „Verbindung trennen“ mit Bestätigungsdialog, der übrige Konten derselben Freigabe nennt. Für andere Betrachter nur Kennzeichen und letzter Abruf, keine Aktionen. Texte in 27 Sprachen, Modultests in test/test-bank-ui.js.",
+      "area": "build",
+      "type": "frontend",
+      "size": "M",
+      "isUiTask": true,
+      "requirementIds": [
+        "FA-004",
+        "FA-005",
+        "FA-009",
+        "FA-022",
+        "FA-023",
+        "FA-024",
+        "NFA-001",
+        "NFA-002",
+        "NFA-003",
+        "NFA-004"
+      ],
+      "acceptance": [
+        "Getrennte Konten bieten weder Abruf noch Erneuerung an; bei abgelaufener Freigabe wird statt Abruf Erneuern angeboten.",
+        "Der Trennen-Dialog erklärt den Erhalt der Buchungen und nennt die übrigen Konten der Freigabe.",
+        "test:bank-ui und test:i18n sind grün."
+      ],
+      "dependsOn": [
+        "T-009",
+        "T-011"
+      ]
+    },
+    {
+      "id": "T-013",
+      "epicId": "E4",
+      "title": "Budget-Bestand: neue Felder, Maskierung, Filter, Export, Suche, Konten",
+      "goal": "B13: server/authorize/rows/budget.ts – maskBudgetEntry() leert zusätzlich merchant, remittance, rule_id; bank_match_prev wird nirgends ausgegeben, nur bank_matched. server/routes/budget/{entries,helpers,accounts}.js und die OpenAPI der Budget-Routen: Buchungen tragen origin, merchant, remittance, bank_booking_date, category_manual, bank_matched; Filter merchant (auch __none__, __private__), from/to, origin, category=__unassigned__; Kategorieänderung von Hand an Bank-Buchungen setzt category_manual = 1; GET /budget/accounts liefert bank {linked, last_sync_at, is_owner, disconnected}; CSV-Export mit Spalten Merchant und Reference am Ende; Suche und Dashboard mit den neuen Feldern unter derselben Maskierung, ohne Admin-Vorrecht. Bestehende Aufrufe bleiben kompatibel (NFA-024). Tests in test/test-bank-visibility.js (Grundfälle) und Anpassung bestehender Budget-Suiten ohne Ausnahmen.",
+      "area": "build",
+      "type": "backend",
+      "size": "L",
+      "isUiTask": false,
+      "requirementIds": [
+        "FA-007",
+        "FA-010",
+        "FA-013",
+        "FA-015",
+        "NFA-011",
+        "NFA-024"
+      ],
+      "acceptance": [
+        "Eine private Bank-Buchung von A liefert B (auch Admin) in Liste, Suche, Export, Dashboard und REST weder Händler noch Verwendungszweck noch Kategorie.",
+        "Filter merchant, from/to, origin und __unassigned__ liefern genau die erwarteten Buchungen.",
+        "test:openapi-fingerprint, Vertragstests und alle bestehenden Budget-Suiten sind grün."
+      ],
+      "dependsOn": [
+        "T-002"
+      ]
+    },
+    {
+      "id": "T-014",
+      "epicId": "E4",
+      "title": "Statistik nach Händler",
+      "goal": "B13 server/routes/budget/stats.js und OpenAPI: GET /budget/stats liefert byMerchant [{merchant, expenses, count}] über Ausgaben (amount < 0) des gewählten Zeitraums (Woche, Monat, Jahr), absteigend nach Summe, mit Sammelposten __private__ für private Buchungen anderer und __none__ für Buchungen ohne Händler; byCategory erhält count. Eine Abfrage je Aufschlüsselung, Indizes aus T-002 (NFA-007). Tests in test/test-bank-stats.js inkl. 20.000 Buchungen Jahresstatistik < 2 s.",
+      "area": "build",
+      "type": "backend",
+      "size": "M",
+      "isUiTask": false,
+      "requirementIds": [
+        "FA-007",
+        "FA-018",
+        "NFA-007",
+        "NFA-011"
+      ],
+      "acceptance": [
+        "Drei REWE-Buchungen über 20, 30 und 50 € ergeben „100,00 €, 3 Buchungen“.",
+        "Summe aller Kategorien = Summe aller Händler = Ausgaben des Zeitraums; private Beträge anderer nur unter __private__.",
+        "Jahresstatistik mit 20.000 Buchungen unter 2 s; test:budget-stats bleibt grün."
+      ],
+      "dependsOn": [
+        "T-013"
+      ]
+    },
+    {
+      "id": "T-015",
+      "epicId": "E4",
+      "title": "Regeln für Kategorien verwalten",
+      "goal": "B9 server/services/bank/rules.ts und Routen server/routes/budget/bank-rules.js (eingehängt in budget.js, OpenAPI in budget-bank.js): GET/POST /bank/rules, PUT/DELETE /bank/rules/:id, PUT /bank/rules/order, POST /bank/rules/:id/apply; nur eigene Regeln; Suchbegriff 2–100 Zeichen, Feld merchant/remittance/both, Ausgaben- oder Einnahmenkategorie, Unterkategorie muss passen, Fehler am Feld; Regeln auf gelöschte Kategorien als ungültig gekennzeichnet; POST/PUT liefern unassigned_matches; apply setzt nur eigene __unassigned__-Buchungen mit category_manual = 0 und rule_id; Löschen lässt zugeordnete Buchungen unverändert. Nutzt rules-engine.ts aus T-006. Tests in test/test-bank-rules.js.",
+      "area": "build",
+      "type": "backend",
+      "size": "M",
+      "isUiTask": false,
+      "requirementIds": [
+        "FA-012",
+        "FA-014",
+        "FA-015",
+        "NFA-012"
+      ],
+      "acceptance": [
+        "Alle Akzeptanzkriterien von FA-012, FA-014 und FA-015 sind in test:bank-rules abgedeckt.",
+        "Person B sieht und ändert keine Regeln von Person A.",
+        "Reihenfolgewechsel wirkt beim nächsten Abruf (FA-013, AMAZON-Beispiel)."
+      ],
+      "dependsOn": [
+        "T-006",
+        "T-009"
+      ]
+    },
+    {
+      "id": "T-016",
+      "epicId": "E5",
+      "title": "Oberfläche: übernommene Buchungen, Abgleich, Filter, Händler-Statistik",
+      "goal": "B14 public/pages/budget/views/entry-rows.ts, dialogs/entry-read.ts, filters.ts, stats.ts: Kennzeichen „von der Bank übernommen“ und „mit Bankumsatz abgeglichen“, Händler und Verwendungszweck in der Detailansicht, „Abgleich aufheben“ mit Bestätigung, Filter nach Händler, Herkunft und „Nicht zugeordnet“; Statistik mit Umschalter Kategorie/Händler, Summe und Anzahl, übersetzte Sammelposten (__private__, __none__, __unassigned__), Klick öffnet die Buchungen des Zeitraums über from/to und merchant bzw. category. Kennzeichen „mit Bank verbunden“ bzw. „Verbindung getrennt“ an Konten. Texte in 27 Sprachen, Modultests in test/test-bank-ui.js; test:budget-stats-page und Golden-Master ergänzen, nicht ausnehmen.",
+      "area": "build",
+      "type": "frontend",
+      "size": "M",
+      "isUiTask": true,
+      "requirementIds": [
+        "FA-007",
+        "FA-010",
+        "FA-013",
+        "FA-017",
+        "FA-018",
+        "NFA-001",
+        "NFA-002",
+        "NFA-003",
+        "NFA-004"
+      ],
+      "acceptance": [
+        "Klick auf einen Händler zeigt genau dessen Buchungen des Zeitraums.",
+        "Private Buchungen anderer erscheinen als „Nur Betrag“ und in der Statistik nur unter dem Sammelposten.",
+        "test:bank-ui, test:budget-stats-page, test:page-golden-pages und test:frontend-audit sind grün."
+      ],
+      "dependsOn": [
+        "T-012",
+        "T-014"
+      ]
+    },
+    {
+      "id": "T-017",
+      "epicId": "E5",
+      "title": "Oberfläche: Regelverwaltung und Regel aus Buchung",
+      "goal": "B14 public/pages/budget/dialogs/bank-rules.ts: Regelliste der Person mit Anlegen, Bearbeiten, Löschen und Sortieren (Tastatur-bedienbar über bestehende Sortier-Bausteine), Suchfeld, Kategorie und Unterkategorie, Fehler am Feld, ungültige Regeln gekennzeichnet; nach dem Speichern Anzahl passender „Nicht zugeordnet“-Buchungen mit Angebot, sie sofort zuzuordnen. „Regel aus dieser Buchung anlegen“ in entry-read.ts mit vorbelegtem, kürzbarem Händler und Kategorie. Texte in 27 Sprachen, Modultests in test/test-bank-ui.js.",
+      "area": "build",
+      "type": "frontend",
+      "size": "M",
+      "isUiTask": true,
+      "requirementIds": [
+        "FA-012",
+        "FA-014",
+        "NFA-001",
+        "NFA-002",
+        "NFA-003",
+        "NFA-004"
+      ],
+      "acceptance": [
+        "Regel aus Buchung belegt Händler und Kategorie vor.",
+        "Speichern ohne Suchbegriff oder Kategorie zeigt den Fehler am Feld.",
+        "test:bank-ui und test:i18n sind grün."
+      ],
+      "dependsOn": [
+        "T-015",
+        "T-016"
+      ]
+    },
+    {
+      "id": "T-018",
+      "epicId": "E6",
+      "title": "Grenzen und Hinweise auf dem Server",
+      "goal": "B10 server/services/budget-limits.ts und Routen server/routes/budget/limits.js (eingehängt in budget.js, OpenAPI): Haushaltshinweise über computePlanProgress() mit dem Filter der Person und Bereich Haushalt (getrennte Budgets: geteilte Buchungen aller plus eigene private, nie private anderer), Hinweis nur bei over im laufenden Monat (Zeitzone des Haushalts), je Kategorie einer; persönliche Grenzen nur bei getrennten Budgets über eigene private verbundene Konten; Hinweise werden beim Lesen berechnet, Ausblenden je Person, Art, Kategorie, Monat (ältere Zeilen beim Schreiben löschen). Ablaufhinweise der Freigaben ab 7 Tagen. Routen GET/PUT/DELETE /limits/personal[/:category], GET /limits/notices, POST /limits/notices/dismiss. sync-jobs.ts: Zusammenfassung enthält die Hinweise des Starters. Tests in test/test-bank-limits.js.",
+      "area": "build",
+      "type": "backend",
+      "size": "L",
+      "isUiTask": false,
+      "requirementIds": [
+        "FA-019",
+        "FA-020",
+        "FA-021",
+        "FA-022",
+        "NFA-011",
+        "NFA-012"
+      ],
+      "acceptance": [
+        "Alle Akzeptanzkriterien von FA-019, FA-020 und FA-021 sind in test:bank-limits abgedeckt, auch der private Umsatz, der nur bei A einen Hinweis auslöst.",
+        "Ausblenden gilt nur für die Person und den Monat; persönliche Grenzen im gemeinsamen Modus werden abgelehnt.",
+        "test:budget-plans bleibt grün."
+      ],
+      "dependsOn": [
+        "T-007",
+        "T-013",
+        "T-015"
+      ]
+    },
+    {
+      "id": "T-019",
+      "epicId": "E6",
+      "title": "Oberfläche: persönliche Grenzen und Hinweise",
+      "goal": "B14 public/pages/budget/views/personal-limits.ts im Tab Plan (nur getrennte Budgets): eigene Grenzen je Ausgabenkategorie setzen, ändern, löschen, Stand der privaten Ausgaben. public/pages/budget/views/bank-notices.ts und Ergänzung in plans.ts: Hinweise „Kategorie: Stand von Grenze, Betrag überschritten“ beim Monatsplan bzw. bei den persönlichen Grenzen, ausblendbar für den laufenden Monat; Ablaufhinweis „Freigabe für ‚Konto‘ läuft am … ab“ mit „Freigabe erneuern“. bank-sync.ts: Hinweise in der Zusammenfassung. Texte unter budget.limits.* in 27 Sprachen, Modultests in test/test-bank-ui.js.",
+      "area": "build",
+      "type": "frontend",
+      "size": "M",
+      "isUiTask": true,
+      "requirementIds": [
+        "FA-019",
+        "FA-020",
+        "FA-021",
+        "FA-022",
+        "NFA-001",
+        "NFA-002",
+        "NFA-003",
+        "NFA-004"
+      ],
+      "acceptance": [
+        "Persönliche Grenzen werden im gemeinsamen Modus nicht angeboten.",
+        "Ein ausgeblendeter Hinweis erscheint im selben Monat nicht wieder.",
+        "test:bank-ui, test:budget-plans und test:i18n sind grün."
+      ],
+      "dependsOn": [
+        "T-017",
+        "T-018"
+      ]
+    },
+    {
+      "id": "T-020",
+      "epicId": "E7",
+      "title": "Querschnitt: Sichtbarkeit, Geheimnisse, Protokolle, Rechte, weitere Bank",
+      "goal": "Tests ohne neue Fachlogik (Fehler im Code werden behoben). test/test-bank-visibility.js: Wechsel geteilt → privat → geteilt mit abgeglichener Buchung des Eigentümers und einer zweiten Person über alle Lesewege aus NFA-011 (Liste, Monatsübersicht, Statistik, Monatsplan, Hinweise, Zusammenfassung, Konten, Suche, Dashboard, Export, REST, MCP), auch als Admin; Moduswechsel auf gemeinsames Budget (FA-006). test/test-bank-secrets.js ergänzen: Testzugangsdaten und Session-Kennungen erscheinen nicht im Klartext in Datenbankdatei, Backup, Export, Protokoll und Antworten (NFA-009); Protokoll eines vollständigen Durchlaufs ohne Testhändler, IBAN, Geheimnisse (NFA-017). Negativtests jeder Eigentümer- und Admin-Handlung (NFA-012). test/test-bank-other-bank.js: Testbank der Attrappe nur über institutions.ts freischaltbar, übriger Code unverändert (NFA-025). Wiederherstellung auf anderem Schlüssel führt zu „neu eintragen“/„erneuern“ (NFA-022).",
+      "area": "quality",
+      "type": "test",
+      "size": "L",
+      "isUiTask": false,
+      "requirementIds": [
+        "FA-005",
+        "FA-006",
+        "FA-007",
+        "NFA-009",
+        "NFA-011",
+        "NFA-012",
+        "NFA-017",
+        "NFA-022",
+        "NFA-025"
+      ],
+      "acceptance": [
+        "Je Leseweg aus NFA-011 ein Test, der für die zweite Person keine verborgene Angabe findet.",
+        "Klartextsuche nach Testgeheimnissen ergibt null Treffer.",
+        "test:bank-visibility, test:bank-secrets und test:bank-other-bank sind grün."
+      ],
+      "dependsOn": [
+        "T-014",
+        "T-018"
+      ]
+    },
+    {
+      "id": "T-021",
+      "epicId": "E7",
+      "title": "Browser- und Barrierefreiheitstests AF-1 bis AF-9",
+      "goal": "test/test-bank-browser.js mit Puppeteer und Chromium (TE-012) gegen Server auf freiem Port und fake-enablebanking: AF-1 bis AF-9 einschließlich Weiterleitung mit sofortigem Rücksprung, Abruf, Regel, Statistik, Grenze mit Hinweis, Erneuern, Trennen, Abgleich aufheben; axe-core WCAG 2.2 AA der neuen Ansichten im hellen und dunklen Modus; Breite 320 px ohne waagerechtes Scrollen; Tastaturbedienung der Dialoge. Gefundene Mängel in den Oberflächendateien beheben. Alle gestarteten Prozesse werden beendet.",
+      "area": "quality",
+      "type": "test",
+      "size": "L",
+      "isUiTask": true,
+      "requirementIds": [
+        "FA-001",
+        "FA-002",
+        "FA-009",
+        "FA-012",
+        "FA-017",
+        "FA-018",
+        "FA-019",
+        "FA-023",
+        "FA-024",
+        "NFA-001",
+        "NFA-002",
+        "NFA-003"
+      ],
+      "acceptance": [
+        "test:bank-browser durchläuft AF-1 bis AF-9 grün.",
+        "axe-core meldet keine Verstöße der Stufe AA in hell und dunkel; bei 320 px kein waagerechtes Scrollen."
+      ],
+      "dependsOn": [
+        "T-019"
+      ]
+    },
+    {
+      "id": "T-022",
+      "epicId": "E8",
+      "title": "Dokumentation und Prüfliste für die Abnahme",
+      "goal": "B15: docs/bankverbindung.md (Anmeldung bei Enable Banking mit Anwendung und Rücksprungadresse, Freischalten der Konten weiterer Mitglieder, Verbinden, Abrufen, Regeln, Grenzen, Erneuern, Trennen); docs/installation.md (ausgehendes HTTPS zu api.enablebanking.com, BASE_URL, Rücksprungadresse, BANK_SECRETS_KEY, ENABLEBANKING_API_URL); docs/PRIVACY-FOR-SELFHOSTERS.md Abschnitt Bankverbindung (NFA-018); docs/SPEC.md; docs/SCOPE.md Abschnitt 1 und Eintrag in docs/DECISIONS.md (OP-02); CHANGELOG.md. docs/s1foundry/abnahme-pruefliste.md: Prüfliste für den Kunden ohne eingetragene Ergebnisse (echtes Sparkassen-Konto, NFA-005 mit drei Testpersonen, Sichtprüfung hell/dunkel, Bildschirmleser-Durchgang, Durchsicht der Protokolle, Wiederherstellung auf anderem Gerät).",
+      "area": "delivery",
+      "type": "docs",
+      "size": "M",
+      "isUiTask": false,
+      "requirementIds": [
+        "NFA-005",
+        "NFA-018",
+        "NFA-019"
+      ],
+      "acceptance": [
+        "Alle genannten Dokumente sind ergänzt; test:changelog und test:docs-landing bleiben grün.",
+        "Die Prüfliste nennt jeden manuellen Abnahmeschritt mit Erwartung und enthält keine Ergebnisse."
+      ],
+      "dependsOn": [
+        "T-018"
+      ]
+    },
+    {
+      "id": "T-023",
+      "epicId": "E8",
+      "title": "Volle Testausführung und Kompatibilität vor der Lieferung",
+      "goal": "Führt npm run test-parallel sowie build, typecheck, lint und check:bank aus und behebt Fehler ohne neue Baseline-Einträge (NFA-020). Prüft: ohne Zugang keine Änderung außer dem Einstellungsbereich, OpenAPI-Fingerabdruck und Vertragstests unverändert grün (NFA-024), keine neue npm-Abhängigkeit (TE-014), kein Hintergrund- oder Zeitsteuerungsdienst für Abrufe (NFA-021), Dockerfile baut unverändert.",
+      "area": "quality",
+      "type": "test",
+      "size": "M",
+      "isUiTask": false,
+      "requirementIds": [
+        "NFA-020",
+        "NFA-021",
+        "NFA-024"
+      ],
+      "acceptance": [
+        "npm run test-parallel und alle Prüfbefehle laufen fehlerfrei ohne neue Baseline-Einträge.",
+        "package.json und package-lock.json enthalten keine neue Abhängigkeit gegenüber main."
+      ],
+      "dependsOn": [
+        "T-020",
+        "T-021",
+        "T-022"
+      ]
+    }
+  ]
+}

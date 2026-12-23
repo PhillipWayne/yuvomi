@@ -44,10 +44,11 @@ a household, and would be the wrong decision for a group.
 
 ## 1. Bank connections and other finance apps' data
 
-**Yuvomi does not connect to your bank, and does not adopt another finance app's data
-engine.** Neither is a matter of effort; both are a matter of shape.
+**Yuvomi connects to a bank, as an optional function built into the budget, through one
+licensed aggregator. It does not adopt another finance app's data engine.** The first is
+decided (see [DECISIONS.md](DECISIONS.md), entry 23); the second is still a matter of shape.
 
-### Live bank access is licensed, and the licence assumes a company
+### Live bank access is licensed, and each household registers for itself
 
 Reading account data means going through PSD2 / open banking, and that access is licensed:
 either the software provider holds an AISP licence, or it runs through an aggregator -
@@ -56,15 +57,18 @@ assume **one company running one service for many users**, and Yuvomi is the opp
 shape: everybody runs their own instance and there is no server of ours in the middle, so
 there is no set of credentials that could ship with the app.
 
-What that does *not* mean is that it is out of reach for an individual, and it is worth not
-overstating this. Several aggregators answer exactly this case with a restricted personal
-mode - Enable Banking's Restricted Production is free for private use, self-serve, and runs
-under *their* licence against accounts you link yourself; Firefly III documents an import
-built on it. So the obstacle is not the licence, it is that **every household would have to
-register its own application and link its own accounts**, and that each provider covers one
-region - Europe here, Akahu in New Zealand, Plaid elsewhere - so the core would collect one
-integration per region and maintain them all. That is the argument in section 2, and the
-answer is the same: this belongs in a sidecar, where #746 already does bank feeds. (#776)
+What that does *not* mean is that it is out of reach for an individual. Several aggregators
+answer exactly this case with a restricted personal mode - Enable Banking's Restricted
+Production is free for private use, self-serve, and runs under *their* licence against
+accounts you link yourself. So the licence is not the obstacle. The cost that remains is that
+**every household registers its own application and links its own accounts**, and that each
+provider covers one region - Europe here, Akahu in New Zealand, Plaid elsewhere.
+
+That cost is accepted for Germany and the Sparkassen. The connection is one adapter behind
+one interface, and the list of banks is one file, so further German banks that the same
+aggregator offers are an entry in that list. A second region or a second aggregator is a
+second adapter and needs its own decision. Until then, the sidecar route stays open for
+anything else (#776, #746).
 
 ### Another app's sync engine is a second data runtime
 
@@ -110,12 +114,13 @@ file your bank hands you**, with a column mapping you set once. Its shape was se
 - **The acceptance test needs no bank:** Yuvomi must read back what
   `GET /api/v1/budget/export` writes, with no mapping and no configuration.
 
-### If you want live bank data today
+### Other banks and other providers: still a sidecar
 
-That is what a sidecar is for. @JakeTheRabbit built exactly this against an unmodified
-Yuvomi image - encrypted token storage, a scheduler and a bank API, talking to Yuvomi
-through `/api/v1` and the `modules/` directory, without patching the core or writing to the
-database. See #746 and [MODULES.md](../MODULES.md).
+The built-in connection covers the Sparkassen through Enable Banking. For a provider or a
+region that this does not cover, the sidecar route remains the answer. @JakeTheRabbit built
+exactly this against an unmodified Yuvomi image - encrypted token storage, a scheduler and a
+bank API, talking to Yuvomi through `/api/v1` and the `modules/` directory, without patching
+the core or writing to the database. See #746 and [MODULES.md](../MODULES.md).
 
 ---
 

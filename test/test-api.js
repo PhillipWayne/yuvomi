@@ -921,6 +921,8 @@ const REASONS_PASSED_THROUGH = new Map([
   ['auth/routes/passkeys.ts: error.reason', { sites: 1, at403: [], why: 'Passkey audit metadata only; HTTP proof failures return literal passkey_failed at 400, never this log reason' }],
   ['routes/calendar/crud/core.ts: error.code', { sites: 1, at403: [['not_authorized', 'services/calendar-occurrence-overrides/read.js']],
     why: 'sendCalendarOccurrenceError: 403 nur bei not_authorized, sonst 400/404/409' }],
+  ['routes/budget/bank-rules.js: err.reason', { sites: 1, at403: [], why: 'Regeln fuer Kategorien (B9): BankRuleError antwortet mit 400, 404 oder 409 (bank_rule_*), nie mit 403' }],
+  ['routes/budget/limits.js: err.reason', { sites: 1, at403: [], why: 'Grenzen und Hinweise (B10): BudgetLimitError antwortet mit 400, 404 oder 409 (budget_limit_*, budget_notice_*), nie mit 403' }],
   ['routes/calendar/crud/series.ts: eligibility.reason', { sites: 1, at403: [], why: 'feste 400' }],
   // Personen einer Sync-Quelle (#1897, #1221, #1940): validateAssigneeIds
   // (services/default-assignees.js) liefert den Grund, die Routen senden ihn an
@@ -966,8 +968,7 @@ const REASONS_PASSED_THROUGH = new Map([
   // diese Stelle haengt ihn nur an einen Satz an und sendet nichts.
   ['mcp/tools.js: ${reason}', { sites: 1, at403: [],
     why: 'keine Antwort; angehaengt an die Meldung eines ToolError, der Grund kommt aus der Routenantwort' }],
-  ['routes/calendar/local-calendars.js: withReason.reason', { sites: 1, at403: [],
-    why: 'sendValidationErrors: feste 400 (calendar_name_invalid)' }],
+  ['routes/calendar/local-calendars.js: withReason.reason', { sites: 1, at403: [], why: 'sendValidationErrors: feste 400 (calendar_name_invalid)' }],
   // SMTP (Re-Critique 2026-10-17): die Absage beim Speichern und der Fall der
   // Testmail. Beides reist an einer festen 400 bzw. in einer 200, nie an 403.
   ['routes/email.js: refusal.reason', { sites: 1, at403: [], why: 'emailConfigRefusal: feste 400' }],
@@ -1045,8 +1046,7 @@ const REASONS_PASSED_THROUGH = new Map([
   // Eingabefehler am Taschengeld (#1734): der einzige Grund ist `currency_mismatch`, immer an einer 400.
   ['routes/rewards.js: input.reason', { sites: 1, at403: [], why: 'feste 400' }],
   ['services/reward-money.js: err.reason', { sites: 1, at403: [], why: 'Rueckgabe an die Route, dort feste 400' }],
-  ['services/ics-parser.js: !uid ? \'missing UID\' : \'missing or unparsable DTSTART\'', { sites: 1, at403: [],
-    why: 'onSkip fuers Log, keine Antwort' }],
+  ['services/ics-parser.js: !uid ? \'missing UID\' : \'missing or unparsable DTSTART\'', { sites: 1, at403: [], why: 'onSkip fuers Log, keine Antwort' }],
 ]);
 
 /**

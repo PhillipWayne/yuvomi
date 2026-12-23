@@ -48,6 +48,18 @@ export function onBudgetBodyClick(event: Event, budgetBody: Element | null): voi
     return;
   }
 
+  // Haendler und Herkunft (B14): die Chips im Listenkopf heben den Filter auf.
+  const chipBankButton = (event.target as Element).closest<HTMLElement>(
+    'button[data-clear-merchant-filter], button[data-clear-origin-filter]'
+  );
+  if (chipBankButton && budgetBody!.contains(chipBankButton)) {
+    if ('clearMerchantFilter' in chipBankButton.dataset) state.merchantFilter = null;
+    else state.originFilter = null;
+    budgetHooks.renderBody!();
+    focusFilterResult({ focusList: true });
+    return;
+  }
+
   const clearBudgetFilterButton = (event.target as Element).closest<HTMLElement>('button[data-clear-budget-filters]');
   if (clearBudgetFilterButton && budgetBody!.contains(clearBudgetFilterButton)) {
     void clearBudgetFilters();
@@ -79,6 +91,8 @@ export async function clearBudgetFilters(): Promise<void> {
   state.accountFilterFrom = null;
   state.categoryFilter = null;
   state.subcategoryFilter = null;
+  state.merchantFilter = null;
+  state.originFilter = null;
   state.responsibleFilterId = null;
   state.responsibleFilterCachedName = '';
   if (needsReload) await reloadMonth();
