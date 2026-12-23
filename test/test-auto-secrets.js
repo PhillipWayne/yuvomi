@@ -56,6 +56,7 @@ const ENV_SESSION = rnd();
 const FILE_KEY = rnd();
 const EXPLICIT_A = rnd();
 const EXPLICIT_B = rnd();
+const BANK_KEY = randomBytes(32).toString('hex');
 
 /** Der Start bis auth.js, wie server/index.js ihn importiert; meldet Herkunft und Hash der Werte. */
 const PROBE = `
@@ -151,7 +152,7 @@ test('Bestand mit yuvomi.db ohne Schluessel: kein Schluessel entsteht, Klartext 
   const dbPath = join(dir, 'yuvomi.db');
   seedPlaintext(dbPath);
 
-  const report = started(start(dir, { DB_PATH: dbPath, BANK_SECRETS_KEY: 'b'.repeat(64), SESSION_SECRET: ENV_SESSION }));
+  const report = started(start(dir, { DB_PATH: dbPath, BANK_SECRETS_KEY: BANK_KEY, SESSION_SECRET: ENV_SESSION }));
   assert.equal(report.DB_ENCRYPTION_KEY.origin, null);
   assert.equal(report.DB_ENCRYPTION_KEY.hash, null, 'kein Schluessel im Prozess');
   assert.equal(report.SESSION_SECRET.origin, 'env');
@@ -185,7 +186,7 @@ test('eigener DB_PATH: .secrets liegt daneben; eine vorhandene Datei dort bekomm
   const existing = join(dir, 'alt', 'haushalt.sqlite');
   mkdirSync(join(dir, 'alt'));
   seedPlaintext(existing);
-  const bestand = started(start(dir, { DB_PATH: existing, BANK_SECRETS_KEY: 'b'.repeat(64), SESSION_SECRET: ENV_SESSION }));
+  const bestand = started(start(dir, { DB_PATH: existing, BANK_SECRETS_KEY: BANK_KEY, SESSION_SECRET: ENV_SESSION }));
   assert.equal(bestand.DB_ENCRYPTION_KEY.hash, null);
   assert.ok(isPlaintext(existing));
   assert.equal(existsSync(join(dir, 'alt', '.secrets')), false);
@@ -206,7 +207,7 @@ test('ausdruecklich gesetzt oder per _FILE: keine gespeicherte Datei', () => {
   writeFileSync(keyFile, FILE_KEY + '\n', { mode: 0o600 });
   const report = started(start(dir, {
     DB_PATH: join(dir, 'data', 'yuvomi.db'),
-    BANK_SECRETS_KEY: 'b'.repeat(64),
+    BANK_SECRETS_KEY: BANK_KEY,
     SESSION_SECRET: EXPLICIT_A,
     DB_ENCRYPTION_KEY_FILE: keyFile,
   }));
@@ -363,7 +364,7 @@ test('check-backup liest den gespeicherten Schluessel, wie der Server ihn liest'
   assert.ok(!run.output.includes(stored(dir, 'DB_ENCRYPTION_KEY')), 'kein Wert in der Ausgabe');
 
   // Ein ausdruecklicher Schluessel schlaegt die Datei auch hier.
-  const wrong = checkBackup(dir, backupPath, { DB_PATH: dbPath, DB_ENCRYPTION_KEY: 'f'.repeat(64) });
+  const wrong = checkBackup(dir, backupPath, { DB_PATH: dbPath, DB_ENCRYPTION_KEY: randomBytes(32).toString('hex') });
   assert.notEqual(wrong.status, 0, wrong.output);
 });
 
@@ -435,8 +436,8 @@ test('der dokumentierte Backup-Befehl liest DB_ENCRYPTION_KEY_FILE', () => {
   const dir = tempDir('yuvomi-auto-secrets-');
   const dbPath = join(dir, 'yuvomi.db');
   const keyFile = join(tempDir('yuvomi-auto-secrets-key-'), 'key');
-  writeFileSync(keyFile, `${'a'.repeat(64)}\n`, { mode: 0o400 });
-  const env = { DB_PATH: dbPath, DB_ENCRYPTION_KEY_FILE: keyFile, SESSION_SECRET: 'b'.repeat(64) };
+  writeFileSync(keyFile, `${FILE_KEY}\n`, { mode: 0o400 });
+  const env = { DB_PATH: dbPath, DB_ENCRYPTION_KEY_FILE: keyFile, SESSION_SECRET: EXPLICIT_B };
   started(start(dir, env));
   const target = join(tempDir('yuvomi-auto-secrets-backup-'), 'backup.db');
 
