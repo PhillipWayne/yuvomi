@@ -144,6 +144,8 @@ function validUntilDay(value: string, zone: string): string {
 /** The state of a consent, computed when read (Pflichtenheft, Datenmodell). */
 function consentState(row: ConnectionRow, today: string, zone: string): ConsentState {
   if (row.revoked_at !== null) return 'revoked';
+  // NFA-022: a session id that cannot be read (other key) needs a renewal like an expired consent.
+  if (row.session_ref_enc !== null && !openSecret(row.session_ref_enc).ok) return 'expired';
   const last = validUntilDay(row.consent_valid_until, zone);
   if (last < today) return 'expired';
   if (last <= shiftDateKey(today, EXPIRING_DAYS)) return 'expiring';
@@ -202,7 +204,8 @@ export function listConnections(db: ConnectionsDb, userId: number, opts: Options
       created_at: connection.created_at,
       state,
       accounts: accounts.filter((a) => a.connection_id === connection.id).map((a) => {
-        const accountState: AccountState = a.account_ref_enc === null ? 'not_granted' : state;
+        const accountState: AccountState = a.account_ref_enc === null ? 'not_granted'
+          : !openSecret(a.account_ref_enc).ok ? 'expired' : state;
         const balance = bookedBalance(db, a.budget_account_id, a.starting_balance, today);
         return {
           id: a.id,

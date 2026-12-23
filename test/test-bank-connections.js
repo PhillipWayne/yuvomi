@@ -32,7 +32,7 @@ process.env.BASE_URL = 'https://yuvomi.example/';
 const { MIGRATIONS, get, _setTestDatabase } = await import('../server/db.js');
 const { createEnableBankingProvider } = await import('../server/services/bank/providers/enablebanking.ts');
 const { saveAccess } = await import('../server/services/bank/access.ts');
-const { openSecret } = await import('../server/services/bank/secret-box.ts');
+const { openSecret, sealSecret } = await import('../server/services/bank/secret-box.ts');
 const { accountKeyForIban } = await import('../server/services/bank/normalize.ts');
 const { waitForSync } = await import('../server/services/bank/sync-jobs.ts');
 const { importAccountTransactions } = await import('../server/services/bank/import.ts');
@@ -189,8 +189,8 @@ function linkAccount(opts = {}) {
   `).run(ownerId, now, now, now).lastInsertRowid);
   const bankAccountId = Number(database.prepare(`
     INSERT INTO budget_bank_accounts (connection_id, budget_account_id, account_ref_enc, iban, account_key, bank_name, currency, visibility)
-    VALUES (?, ?, 'v1:test', ?, ?, 'Girokonto', 'EUR', ?)
-  `).run(connectionId, budgetAccountId, iban, accountKeyForIban(iban), opts.visibility ?? 'shared').lastInsertRowid);
+    VALUES (?, ?, ?, ?, ?, 'Girokonto', 'EUR', ?)
+  `).run(connectionId, budgetAccountId, sealSecret('acc-ref'), iban, accountKeyForIban(iban), opts.visibility ?? 'shared').lastInsertRowid);
   return { bankAccountId, budgetAccountId, connectionId };
 }
 

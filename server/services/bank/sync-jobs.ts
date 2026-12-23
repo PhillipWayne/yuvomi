@@ -147,8 +147,15 @@ function listAccounts(db: Db, userId: number, accountId?: number): AccountRow[] 
   return rows.filter((row) => row.owner_id === userId);
 }
 
+/** A stored identifier that cannot be read any more (restore on another key, NFA-022). */
+function unreadableRef(sealed: string | null): boolean {
+  return sealed !== null && !openSecret(sealed).ok;
+}
+
+/** Lapsed, revoked, or unreadable session/account identifiers: the consent must be renewed (NFA-022). */
 function consentLapsed(db: Db, row: AccountRow, now: Date): boolean {
-  return row.revoked_at !== null || row.consent_valid_until.slice(0, 10) < todayKey(db, now);
+  return row.revoked_at !== null || row.consent_valid_until.slice(0, 10) < todayKey(db, now)
+    || unreadableRef(row.session_ref_enc) || unreadableRef(row.account_ref_enc);
 }
 
 function emptyResult(row: AccountRow): SyncAccountResult {
