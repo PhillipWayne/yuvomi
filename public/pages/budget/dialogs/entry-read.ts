@@ -18,6 +18,7 @@ import { categoryLabel, subcategoryLabel } from '../categories.ts';
 import { accountName } from '../accounts.ts';
 import { amountByRole } from '../format.ts';
 import { openBudgetModal } from './entry-form.ts';
+import { openBankRules, ruleDraftFromEntry } from './bank-rules.ts';
 import type { BudgetEntry } from '../types.ts';
 
 /** Woher die Buchung stammt: leer bei selbst erfasster, sonst Bank, mit Abgleich. */
@@ -144,11 +145,24 @@ export function openEntryReadView(entry: BudgetEntry, { editable = false }: { ed
       if (await unmatchEntryWithConfirm(entry)) await (close ?? closeDetailView)({ force: true });
     },
   }] : [];
+  // „Regel aus dieser Buchung anlegen“ (FA-012): Haendler und Kategorie der
+  // Bankbuchung vorbelegt; wer die Buchung nicht bearbeiten darf, legt auch keine Regel an.
+  const rule = editable && entry.origin === 'bank' && !entry.details_hidden && entry.merchant ? [{
+    id: 'budget-read-rule',
+    label: t('budget.bank.rulesFromEntry'),
+    icon: 'list-filter',
+    variant: 'secondary',
+    more: true,
+    onClick: async ({ close }: { close?: typeof closeDetailView } = {}) => {
+      await (close ?? closeDetailView)({ force: true });
+      openBankRules({ draft: ruleDraftFromEntry(entry) });
+    },
+  }] : [];
   return openDetailView({
     title: entry.details_hidden ? t('budget.maskedEntryTitle') : entry.title,
     key: `budget-entry:${entry.id}`,
     size: 'sm',
     sections: entryReadSections(entry),
-    actions: [...unmatch, ...actions],
+    actions: [...rule, ...unmatch, ...actions],
   });
 }

@@ -18,6 +18,7 @@ import { amountByRole, formatAmount } from '../format.ts';
 import { openAccountModal, openAccountReadView } from '../dialogs/account.ts';
 import { bankConnectOffered, bankSyncOffered, openBankConnect } from '../dialogs/bank-connect.ts';
 import { openBankSync } from '../dialogs/bank-sync.ts';
+import { openBankRules } from '../dialogs/bank-rules.ts';
 import { bankBadgeMarkup, renderBankConnections, wireBankConnections } from './bank-accounts.ts';
 import type { BudgetAccount } from '../types.ts';
 
@@ -46,23 +47,28 @@ function accountBalanceClass(a: BudgetAccount): string {
 function bankActionsMarkup(ro: boolean): Markup {
   const connect = bankConnectOffered(state.bankStatus, ro);
   const sync = bankSyncOffered(state.bankStatus, ro, state.accounts);
+  // Die Regeln fuer Kategorien stehen im Mehr-Menue: eine seltene Handlung, und es bleibt bei
+  // EINER beschrifteten Abschnittsaktion (D5).
+  const menu = (items: Array<{ action: string; icon: string; label: string }>) => foreign(popoverMenuHtml({
+    id: 'budget-bank-menu',
+    label: t('budget.bank.moreActions'),
+    triggerClass: 'btn btn--secondary btn--icon btn--sm budget-section-tools',
+    items,
+  }));
+  const rulesItem = { action: 'bank-rules', icon: 'list-filter', label: t('budget.bank.rulesOpen') };
   if (sync) {
     return html`
       <button class="btn btn--secondary btn--sm" id="budget-bank-sync" type="button">
         <i data-lucide="refresh-cw" class="icon-sm" aria-hidden="true"></i>${t('budget.bank.sync')}
       </button>
-      ${connect ? foreign(popoverMenuHtml({
-    id: 'budget-bank-menu',
-    label: t('budget.bank.moreActions'),
-    triggerClass: 'btn btn--secondary btn--icon btn--sm budget-section-tools',
-    items: [{ action: 'bank-connect', icon: 'landmark', label: t('budget.bank.connect') }],
-  })) : nothing}`;
+      ${menu([...(connect ? [{ action: 'bank-connect', icon: 'landmark', label: t('budget.bank.connect') }] : []), rulesItem])}`;
   }
   if (!connect) return nothing;
   return html`
     <button class="btn btn--secondary btn--sm" id="budget-bank-connect" type="button">
       <i data-lucide="landmark" class="icon-sm" aria-hidden="true"></i>${t('budget.bank.connect')}
-    </button>`;
+    </button>
+    ${menu([rulesItem])}`;
 }
 
 export function renderAccountsPage(): Markup {
@@ -217,6 +223,7 @@ export function wireAccountsPage() {
   budgetMod._container!.querySelector('#budget-add-account-empty')?.addEventListener('click', () => openAccountModal());
   budgetMod._container!.querySelector('#budget-bank-connect')?.addEventListener('click', () => openBankConnect());
   budgetMod._container!.querySelector('[data-action="bank-connect"]')?.addEventListener('click', () => openBankConnect());
+  budgetMod._container!.querySelector('[data-action="bank-rules"]')?.addEventListener('click', () => openBankRules());
   wireBankConnections();
   budgetMod._container!.querySelector('#budget-bank-sync')?.addEventListener('click', () => openBankSync());
   budgetMod._container!.querySelector('#budget-toggle-archived')?.addEventListener('click', () => {

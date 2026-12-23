@@ -969,3 +969,133 @@ test('Kennzeichen an Konten: „mit Bank verbunden“ bzw. „Verbindung getrenn
   assert.doesNotMatch(cut, /data-bank-badge="linked"/);
   assert.equal(JSON.parse(read('../public/locales/de.json')).budget.bank.disconnectedBadge, 'Verbindung getrennt');
 });
+
+// ---------------------------------------------------------------------------
+// Regeln für Kategorien (B14, FA-012, FA-014, FA-015)
+// ---------------------------------------------------------------------------
+
+const rules = await import('../public/pages/budget/dialogs/bank-rules.ts');
+const RULE_META = {
+  expenseCategories: [{ key: 'food', name: 'Essen' }, { key: 'rent', name: 'Miete' }],
+  incomeCategories: [{ key: 'salary', name: 'Gehalt' }],
+  subcategories: { food: [{ key: 'groceries', name: 'Lebensmittel' }, { key: 'dining', name: 'Restaurant' }] },
+};
+const rule = (/** @type {Record<string, unknown>} */ patch = {}) => ({
+  id: 1, term: 'REWE', field: 'merchant', category: 'food', subcategory: 'groceries', sort_order: 1, valid: true, ...patch,
+});
+const rulesView = (/** @type {Record<string, unknown>} */ patch = {}) => ({
+  rules: [rule(), rule({ id: 2, term: 'ALDI', sort_order: 2 })], query: '', loaded: true, failure: null, form: null, offer: null, ...patch,
+});
+const withRuleMeta = (/** @type {() => any} */ fn) => withBudgetState({ meta: RULE_META }, fn);
+const formOf = (/** @type {Record<string, unknown>} */ draft, /** @type {Record<string, string>} */ errors = {}) => ({
+  id: null, draft: { term: '', field: 'merchant', category: '', subcategory: '', ...draft }, errors, busy: false, failure: null,
+});
+
+test('Regel aus Buchung: Händler und Kategorie sind vorbelegt, der Händler ist kürzbar (FA-012)', () => {
+  assert.deepEqual(rules.ruleDraftFromEntry({ merchant: ' REWE SAGT DANKE 4711 ', category: 'food', subcategory: 'groceries' }),
+    { term: 'REWE SAGT DANKE 4711', field: 'merchant', category: 'food', subcategory: 'groceries' });
+  const long = rules.ruleDraftFromEntry({ merchant: 'X'.repeat(150), category: 'food', subcategory: '' });
+  assert.equal(long.term.length, 100, 'höchstens so lang, wie der Server erlaubt');
+  const open = rules.ruleDraftFromEntry({ merchant: 'REWE', category: '__unassigned__', subcategory: 'groceries' });
+  assert.deepEqual([open.category, open.subcategory], ['', ''], 'ein Sammelposten ist keine Kategorie');
+  const markup = withRuleMeta(() => markupOf(rules.ruleFormMarkup(formOf(rules.ruleDraftFromEntry({ merchant: 'REWE', category: 'food', subcategory: 'groceries' })))));
+  assert.match(markup, /id="bank-rule-term"[^>]*>/);
+  assert.match(markup, /<option value="food" selected[^>]*>/, 'die Kategorie steht gewählt');
+  assert.match(markup, /<option value="groceries" selected/, 'die Unterkategorie steht gewählt');
+});
+
+test('Speichern ohne Suchbegriff oder Kategorie zeigt den Fehler am Feld (FA-012)', () => {
+  withRuleMeta(() => {
+    assert.deepEqual(rules.ruleProblems({ term: '', field: 'merchant', category: '', subcategory: '' }),
+      { term: 'budget.bank.ruleErrorTerm', category: 'budget.bank.ruleErrorCategory' });
+    assert.deepEqual(rules.ruleProblems({ term: ' a ', field: 'merchant', category: 'food', subcategory: '' }), { term: 'budget.bank.ruleErrorTerm' }, 'getrimmt unter zwei Zeichen');
+    assert.deepEqual(rules.ruleProblems({ term: 'x'.repeat(101), field: 'merchant', category: 'food', subcategory: '' }), { term: 'budget.bank.ruleErrorTerm' });
+    assert.deepEqual(rules.ruleProblems({ term: 'REWE', field: 'merchant', category: 'rent', subcategory: 'groceries' }), { subcategory: 'budget.bank.ruleErrorSubcategory' });
+    assert.deepEqual(rules.ruleProblems({ term: 'REWE', field: 'both', category: 'food', subcategory: 'dining' }), {});
+    const errors = rules.ruleProblems({ term: '', field: 'merchant', category: '', subcategory: '' });
+    const markup = markupOf(rules.ruleFormMarkup(formOf({}, errors)));
+    assert.match(markup, /id="bank-rule-term"[^>]*aria-invalid="true"[^>]*aria-describedby="bank-rule-term-error"/);
+    assert.match(markup, /id="bank-rule-term-error"[^>]*>budget\.bank\.ruleErrorTerm/);
+    assert.match(markup, /id="bank-rule-category"[^>]*aria-invalid="true"[^>]*aria-describedby="bank-rule-category-error"/);
+    assert.match(markup, /id="bank-rule-category-error"[^>]*>budget\.bank\.ruleErrorCategory/);
+    assert.doesNotMatch(markupOf(rules.ruleFormMarkup(formOf({ term: 'REWE', category: 'food' }))), /form-field__error/);
+  });
+});
+
+test('Absagen des Servers landen am genannten Feld, alles andere als Satz', () => {
+  const refused = (/** @type {string} */ reason) => ({ status: 400, data: { reason, params: { field: 'x' } } });
+  assert.deepEqual(['bank_rule_term_invalid', 'bank_rule_category_invalid', 'bank_rule_subcategory_invalid', 'bank_rule_field_invalid']
+    .map((reason) => rules.ruleFailure(refused(reason)).field), ['term', 'category', 'subcategory', 'field']);
+  assert.equal(rules.ruleFailure(refused('bank_rule_term_invalid')).message, 'budget.bank.ruleErrorTerm');
+  assert.equal(rules.ruleFailure({ data: { reason: 'bank_rule_not_found' } }).field, null);
+  const server = read('../server/services/bank/rules.ts');
+  for (const match of server.matchAll(/'(bank_rule_(?:term|field|category|subcategory)_invalid)', '(\w+)'/g)) {
+    assert.equal(rules.ruleFailure({ data: { reason: match[1] } }).field, match[2], `${match[1]} gehört zum Feld ${match[2]}`);
+  }
+});
+
+test('Regel löschen: die Rückfrage steht im Dialog selbst, kein zweiter Dialog', () => {
+  const src = read('../public/pages/budget/dialogs/bank-rules.ts');
+  assert.doesNotMatch(src, /confirmModal/, 'openModal stapelt nicht: ein zweiter Dialog schlösse die Regelverwaltung');
+  const markup = markupOf(rules.ruleConfirmMarkup({ term: 'REWE', busy: false }));
+  assert.match(markup, /budget\.bank\.ruleDeleteTitle\{"term":"REWE"\}/);
+  assert.match(markup, /data-rule-delete-cancel/);
+  assert.match(markup, /data-rule-delete-yes/);
+});
+
+test('Regelliste: Reihenfolge mit Griff, ungültige Regeln gekennzeichnet, Suche nach Begriff und Kategorie', () => {
+  withRuleMeta(() => {
+    const list = markupOf(rules.ruleListMarkup(rulesView({ rules: [rule(), rule({ id: 2, term: 'ALDI', category: 'rent', subcategory: '', valid: false })] })));
+    assert.match(list, /data-rule-id="1"[\s\S]*data-rule-id="2"/);
+    assert.equal((list.match(/data-reorder-handle/g) ?? []).length, 2, 'ein Griff je Regel');
+    assert.match(list, /data-reorder-handle aria-label="shopping\.reorderHandle[^"]*, shopping\.reorderPosition/);
+    assert.match(list, /data-rule-edit="1"/);
+    assert.match(list, /data-rule-delete="2"/);
+    assert.equal((list.match(/data-rule-invalid/g) ?? []).length, 1, 'nur die ungültige Regel trägt das Kennzeichen');
+    assert.doesNotMatch(list, /type="search"/, 'das Suchfeld steht über der Liste und wird beim Zeichnen nicht ersetzt');
+    assert.match(read('../public/pages/budget/dialogs/bank-rules.ts'), /renderPageSearch\(\{\s*id: 'bank-rules-search'/);
+    const all = rulesView().rules;
+    assert.deepEqual(rules.visibleRules(all, ' aldi ').map((r) => r.id), [2]);
+    assert.deepEqual(rules.visibleRules(all, '').map((r) => r.id), [1, 2]);
+    assert.deepEqual(rules.visibleRules(all, 'nichts'), []);
+    assert.match(markupOf(rules.ruleListMarkup(rulesView({ query: 'nichts' }))), /budget\.bank\.rulesNoHit/);
+    assert.match(markupOf(rules.ruleListMarkup(rulesView({ rules: [] }))), /budget\.bank\.rulesEmpty/);
+  });
+});
+
+test('nach dem Speichern: Anzahl passender „Nicht zugeordnet“-Buchungen mit Angebot, sie sofort zuzuordnen (FA-014)', () => {
+  const some = markupOf(rules.ruleOfferMarkup({ ruleId: 7, term: 'REWE', matches: 3, busy: false, failure: null }));
+  assert.match(some, /budget\.bank\.ruleMatches/);
+  assert.match(some, /data-rule-apply="7"/);
+  assert.match(some, /data-rule-later/);
+  const none = markupOf(rules.ruleOfferMarkup({ ruleId: 7, term: 'REWE', matches: 0, busy: false, failure: null }));
+  assert.match(none, /budget\.bank\.ruleNoMatches/);
+  assert.doesNotMatch(none, /data-rule-apply/, 'ohne passende Buchung gibt es nichts zuzuordnen');
+});
+
+test('Regel aus Buchung: Detailansicht bietet sie nur bei Schreibrecht und lesbarem Händler an', () => {
+  const source = read('../public/pages/budget/dialogs/entry-read.ts');
+  assert.match(source, /editable && entry\.origin === 'bank' && !entry\.details_hidden && entry\.merchant/);
+  assert.match(source, /openBankRules\(\{ draft: ruleDraftFromEntry\(entry\) \}\)/);
+  const menu = accountsPage({ bankStatus: AVAILABLE, accounts: [OWN_LINKED] });
+  assert.match(menu, /data-action="bank-rules"/, 'die Regeln stehen im Mehr-Menü der Kontenseite');
+});
+
+test('Texte der Regelverwaltung: budget.bank.rule* in allen 27 Sprachen, übersetzt und mit Platzhaltern', () => {
+  const keys = new Set();
+  for (const path of ['../public/pages/budget/dialogs/bank-rules.ts', '../public/pages/budget/dialogs/entry-read.ts', '../public/pages/budget/views/accounts.ts']) {
+    for (const match of read(path).matchAll(/budget\.bank\.(rule\w*)/g)) keys.add(match[1]);
+  }
+  assert.ok(keys.size >= 30, 'die Quelltexte nennen ihre Schlüssel');
+  const en = JSON.parse(read('../public/locales/en.json')).budget.bank;
+  const files = readdirSync(LOCALES).filter((name) => name.endsWith('.json'));
+  assert.equal(files.length, 27);
+  for (const file of files) {
+    const section = JSON.parse(read(`../public/locales/${file}`)).budget.bank;
+    for (const key of keys) {
+      assert.ok(String(section[key] ?? '').trim(), `${file}: ${key} fehlt`);
+      assert.equal((String(section[key]).match(/\{\{\w+\}\}/g) ?? []).join(), (String(deBank[key]).match(/\{\{\w+\}\}/g) ?? []).join(), `${file}: ${key} Platzhalter`);
+    }
+    if (!['de.json', 'en.json'].includes(file)) assert.notEqual(section.ruleErrorCategory, en.ruleErrorCategory, `${file}: ruleErrorCategory ist nicht übersetzt`);
+  }
+});

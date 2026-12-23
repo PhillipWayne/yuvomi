@@ -787,6 +787,35 @@
   margin: 0 0 var(--space-1) 0;
 }
 
+/* DIE REGELN FUER KATEGORIEN (B14, FA-012): je Regel eine Zeile, Text links,
+ * Knoepfe und Griff rechts; Text und Knoepfe umbrechen (NFA-003). */
+.budget-bank__rules {
+  list-style: none;
+  margin: 0 0 var(--space-3) 0;
+  padding: 0;
+}
+
+.budget-bank__rule {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.budget-bank__rule-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.budget-bank__rule--invalid .budget-bank__rule-text strong {
+  text-decoration: line-through;
+}
+
 /* DIE VERBINDUNGEN IM TAB KONTEN (B14, FA-022): je Sparkasse eine Gruppe, je
  * Konto eine Zeile aus den Bausteinen oben; die Knoepfe umbrechen (NFA-003). */
 .budget-bank-connections {
