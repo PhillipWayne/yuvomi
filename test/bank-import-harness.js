@@ -36,7 +36,7 @@ export function txn(spec) {
 
 export async function startBankImportHarness() {
   process.env.DB_PATH = ':memory:';
-  process.env.SESSION_SECRET = 'bank-import-test-secret';
+  process.env.SESSION_SECRET = process.env.SESSION_SECRET || randomBytes(24).toString('hex');
   process.env.BANK_SECRETS_KEY = randomBytes(32).toString('hex');
 
   const { MIGRATIONS, get, _setTestDatabase } = await import('../server/db.js');

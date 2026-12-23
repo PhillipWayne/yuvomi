@@ -19,7 +19,7 @@ import { startFakeEnableBanking } from './fake-enablebanking.js';
 
 const fake = await startFakeEnableBanking({ environment: 'SANDBOX' });
 process.env.DB_PATH = ':memory:';
-process.env.SESSION_SECRET = 'bank-access-test-secret';
+process.env.SESSION_SECRET = process.env.SESSION_SECRET || randomBytes(24).toString('hex');
 process.env.BANK_SECRETS_KEY = randomBytes(32).toString('hex');
 process.env.ENABLEBANKING_API_URL = fake.url;
 process.env.BASE_URL = 'https://yuvomi.example/';

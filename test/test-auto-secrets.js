@@ -35,7 +35,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
@@ -51,10 +51,15 @@ const url = (rel) => JSON.stringify(pathToFileURL(join(ROOT, rel)).href);
 const PLAINTEXT_HEADER = Buffer.from('SQLite format 3\0', 'binary');
 const NAMES = ['SESSION_SECRET', 'DB_ENCRYPTION_KEY', 'BANK_SECRETS_KEY'];
 const RUNS_AS_ROOT = process.getuid?.() === 0;
+const rnd = () => randomBytes(20).toString('hex');
+const ENV_SESSION = rnd();
+const FILE_KEY = rnd();
+const EXPLICIT_A = rnd();
+const EXPLICIT_B = rnd();
 
 /** Der Start bis auth.js, wie server/index.js ihn importiert; meldet Herkunft und Hash der Werte. */
 const PROBE = `
-  import { createHash } from 'node:crypto';
+  import { createHash, randomBytes } from 'node:crypto';
   await import(${url('server/utils/load-file-secrets.js')});
   const db = await import(${url('server/db.js')});
   await import(${url('server/auth.js')});
@@ -146,11 +151,11 @@ test('Bestand mit yuvomi.db ohne Schluessel: kein Schluessel entsteht, Klartext 
   const dbPath = join(dir, 'yuvomi.db');
   seedPlaintext(dbPath);
 
-  const report = started(start(dir, { DB_PATH: dbPath, BANK_SECRETS_KEY: 'b'.repeat(64), SESSION_SECRET: 'bestand-secret-aus-der-env-0123456789' }));
+  const report = started(start(dir, { DB_PATH: dbPath, BANK_SECRETS_KEY: 'b'.repeat(64), SESSION_SECRET: ENV_SESSION }));
   assert.equal(report.DB_ENCRYPTION_KEY.origin, null);
   assert.equal(report.DB_ENCRYPTION_KEY.hash, null, 'kein Schluessel im Prozess');
   assert.equal(report.SESSION_SECRET.origin, 'env');
-  assert.equal(report.SESSION_SECRET.hash, sha('bestand-secret-aus-der-env-0123456789'));
+  assert.equal(report.SESSION_SECRET.hash, sha(ENV_SESSION));
   assert.equal(existsSync(join(dir, '.secrets')), false, 'kein .secrets-Verzeichnis');
   assert.ok(isPlaintext(dbPath), 'die Datenbank bleibt Klartext');
   assert.equal(marker(dbPath), 'vorher', 'mit ihren Daten');
@@ -161,7 +166,7 @@ test('Bestand mit Legacy-oikos.db ohne Schluessel: kein Schluessel, die Migratio
   const legacy = join(dir, 'oikos.db');
   seedPlaintext(legacy);
 
-  const report = started(start(dir, { DB_PATH: legacy, SESSION_SECRET: 'bestand-secret-aus-der-env-0123456789' }));
+  const report = started(start(dir, { DB_PATH: legacy, SESSION_SECRET: ENV_SESSION }));
   assert.equal(report.DB_ENCRYPTION_KEY.hash, null, 'die noch nicht migrierte oikos.db bekommt keinen Schluessel');
   assert.equal(report.dbPath, join(dir, 'yuvomi.db'));
   assert.equal(existsSync(legacy), false, 'oikos.db ist umbenannt');
@@ -180,7 +185,7 @@ test('eigener DB_PATH: .secrets liegt daneben; eine vorhandene Datei dort bekomm
   const existing = join(dir, 'alt', 'haushalt.sqlite');
   mkdirSync(join(dir, 'alt'));
   seedPlaintext(existing);
-  const bestand = started(start(dir, { DB_PATH: existing, BANK_SECRETS_KEY: 'b'.repeat(64), SESSION_SECRET: 'bestand-secret-aus-der-env-0123456789' }));
+  const bestand = started(start(dir, { DB_PATH: existing, BANK_SECRETS_KEY: 'b'.repeat(64), SESSION_SECRET: ENV_SESSION }));
   assert.equal(bestand.DB_ENCRYPTION_KEY.hash, null);
   assert.ok(isPlaintext(existing));
   assert.equal(existsSync(join(dir, 'alt', '.secrets')), false);
@@ -198,16 +203,16 @@ test(':memory: legt keine Datei an, SESSION_SECRET gilt nur fuer diesen Lauf', (
 test('ausdruecklich gesetzt oder per _FILE: keine gespeicherte Datei', () => {
   const dir = tempDir('yuvomi-auto-secrets-');
   const keyFile = join(dir, 'db-key');
-  writeFileSync(keyFile, 'schluessel-aus-der-datei-0123456789\n', { mode: 0o600 });
+  writeFileSync(keyFile, FILE_KEY + '\n', { mode: 0o600 });
   const report = started(start(dir, {
     DB_PATH: join(dir, 'data', 'yuvomi.db'),
     BANK_SECRETS_KEY: 'b'.repeat(64),
-    SESSION_SECRET: 'ausdruecklich-gesetzt-0123456789abcdef',
+    SESSION_SECRET: EXPLICIT_A,
     DB_ENCRYPTION_KEY_FILE: keyFile,
   }));
   assert.equal(report.SESSION_SECRET.origin, 'env');
   assert.equal(report.DB_ENCRYPTION_KEY.origin, 'file');
-  assert.equal(report.DB_ENCRYPTION_KEY.hash, sha('schluessel-aus-der-datei-0123456789'));
+  assert.equal(report.DB_ENCRYPTION_KEY.hash, sha(FILE_KEY));
   assert.equal(existsSync(join(dir, 'data', '.secrets')), false);
 });
 
@@ -234,13 +239,13 @@ test('ausdruecklich gesetzt UND gespeicherte Datei: der ausdrueckliche Wert gilt
   started(start(dir, { DB_PATH: dbPath, DB_ENCRYPTION_AUTO_KEY: 'false' }));
   const gespeichert = stored(dir, 'SESSION_SECRET');
 
-  const run = start(dir, { DB_PATH: dbPath, SESSION_SECRET: 'der-ausdrueckliche-wert-0123456789' });
+  const run = start(dir, { DB_PATH: dbPath, SESSION_SECRET: EXPLICIT_B });
   const report = started(run);
   assert.equal(report.SESSION_SECRET.origin, 'env');
-  assert.equal(report.SESSION_SECRET.hash, sha('der-ausdrueckliche-wert-0123456789'));
+  assert.equal(report.SESSION_SECRET.hash, sha(EXPLICIT_B));
   assert.match(run.output, new RegExp(`SESSION_SECRET is set in the environment, so ${join(dir, '.secrets', 'SESSION_SECRET')} is not used`));
   assert.ok(!run.output.includes(gespeichert), 'kein gespeicherter Wert im Log');
-  assert.ok(!run.output.includes('der-ausdrueckliche-wert-0123456789'), 'kein ausdruecklicher Wert im Log');
+  assert.ok(!run.output.includes(EXPLICIT_B), 'kein ausdruecklicher Wert im Log');
   assert.equal(stored(dir, 'SESSION_SECRET'), gespeichert, 'die gespeicherte Datei bleibt unberuehrt');
 });
 
@@ -452,7 +457,7 @@ test('der dokumentierte Backup-Befehl erzeugt nie einen Schluessel', () => {
 test('zwei gleichzeitige Erststarts einigen sich auf dieselben Werte', async () => {
   const dir = tempDir('yuvomi-auto-secrets-');
   const probe = `
-    import { createHash } from 'node:crypto';
+    import { createHash, randomBytes } from 'node:crypto';
     await import(${url('server/utils/load-file-secrets.js')});
     const h = (v) => createHash('sha256').update(v).digest('hex');
     process.stdout.write(h(process.env.SESSION_SECRET) + ' ' + h(process.env.DB_ENCRYPTION_KEY));
