@@ -1,8 +1,10 @@
 /**
  * Modul: Budget-Tracker - Bank-Integration, Zugang und Status (B12)
  * Zweck: HTTP-Schicht des Haushaltszugangs (FA-001, FA-024), des
- *        Freigabe-Ablaufs (B5: FA-002, FA-003, FA-005, FA-006, FA-023, NFA-013)
- *        und des Abrufs (B8): Rechte prüfen, Eingaben prüfen, Dienste aufrufen,
+ *        Freigabe-Ablaufs (B5: FA-002, FA-003, FA-005, FA-006, FA-023, NFA-013),
+ *        des Abrufs (B8), der Verwaltung der eigenen Verbindungen (B6: FA-004,
+ *        FA-005, FA-022, FA-024, NFA-016) und des Aufhebens eines Abgleichs
+ *        (B7/B11: FA-017): Rechte prüfen, Eingaben prüfen, Dienste aufrufen,
  *        Fehler mit `reason` bank_* beantworten. Antworten tragen nur
  *        Metadaten, nie Application-ID, Schlüssel, Session- oder Kontokennungen.
  *        Bankdaten (Anmeldename, PIN, TAN) nimmt keine Route an (NFA-010).
@@ -20,12 +22,16 @@ import {
 } from '../../services/bank/access.ts';
 import { BankSyncStartError, getSyncJob, startSync } from '../../services/bank/sync-jobs.ts';
 import {
+  alignBalance, BankConnectionError, changeVisibility, disconnectAccount, listConnections,
+} from '../../services/bank/connections.ts';
+import { BankUnmatchError, unmatchEntry } from '../../services/bank/import.ts';
+import {
   BankFlowError, cancelFlow, completeFlow, createFlow, getFlow, handleCallback, listInstitutions,
 } from '../../services/bank/link-flow.ts';
 import { MODULE_ACCESS_ALLOW, moduleAccessVerdict } from '../../authorize/index.ts';
 import { sendModuleGateRefusal } from '../../middleware/gate-now.js';
 import { tokenAllows } from '../../scopes.js';
-import { getBudgetMode } from './helpers.js';
+import { getBudgetMode, maskEntries, mayEdit, presentEntry } from './helpers.js';
 
 const router = express.Router();
 const log = createLogger('bank');
@@ -228,6 +234,73 @@ router.post('/bank/flows/:id/complete', validateRequest(), async (/** @type {any
     res.json({ data: await completeFlow(db.get(), String(req.params.id), viewer(req), req.body ?? {}) });
   } catch (err) {
     flowRefusal(res, err, next);
+  }
+});
+
+/**
+ * Antwort auf eine Absage der Verbindungsverwaltung (B6) oder des Aufhebens
+ * eines Abgleichs.
+ * @param {any} res @param {unknown} err @param {(err: unknown) => void} next
+ */
+function connectionRefusal(res, err, next) {
+  if (err instanceof BankConnectionError) {
+    return res.status(err.status).json({ error: 'The bank connection step was refused.', code: err.status, reason: err.reason });
+  }
+  if (err instanceof BankUnmatchError) {
+    return res.status(err.status).json({ error: 'The match of this booking cannot be undone.', code: err.status, reason: err.reason });
+  }
+  return next(err);
+}
+
+/** Die eigenen Verbindungen mit ihren Konten und Zuständen (FA-022). */
+router.get('/bank/connections', requireBudgetWrite, validateRequest(), (/** @type {any} */ req, /** @type {any} */ res) => {
+  res.json({ data: listConnections(db.get(), viewer(req)) });
+});
+
+/** Sichtbarkeit eines verbundenen Kontos ändern, nur der Eigentümer (FA-005, NFA-012). */
+router.patch('/bank/accounts/:id', validateRequest(), (/** @type {any} */ req, /** @type {any} */ res, /** @type {any} */ next) => {
+  try {
+    res.json({ data: changeVisibility(db.get(), viewer(req), req.params.id, req.body?.visibility) });
+  } catch (err) {
+    connectionRefusal(res, err, next);
+  }
+});
+
+/** Anfangsbestand an den Saldo der Bank angleichen, nur der Eigentümer (FA-004). */
+router.post('/bank/accounts/:id/align-balance', validateRequest(), (/** @type {any} */ req, /** @type {any} */ res, /** @type {any} */ next) => {
+  try {
+    res.json({ data: alignBalance(db.get(), viewer(req), req.params.id) });
+  } catch (err) {
+    connectionRefusal(res, err, next);
+  }
+});
+
+/** Verbindung eines Kontos trennen, nur der Eigentümer (FA-024, NFA-016). */
+router.delete('/bank/accounts/:id', validateRequest(), async (/** @type {any} */ req, /** @type {any} */ res, /** @type {any} */ next) => {
+  try {
+    res.json({ data: await disconnectAccount(db.get(), viewer(req), req.params.id) });
+  } catch (err) {
+    connectionRefusal(res, err, next);
+  }
+});
+
+/**
+ * Abgleich aufheben (FA-017): wer die Buchung bearbeiten darf. Beide Buchungen
+ * gehen maskiert und ohne `bank_match_prev` hinaus.
+ */
+router.post('/bank/entries/:id/unmatch', validateRequest(), (/** @type {any} */ req, /** @type {any} */ res, /** @type {any} */ next) => {
+  try {
+    const database = db.get();
+    const id = Number(req.params.id);
+    const entry = Number.isInteger(id) && id > 0 ? database.prepare('SELECT * FROM budget_entries WHERE id = ?').get(id) : undefined;
+    if (!entry) return res.status(404).json({ error: 'Entry not found.', code: 404, reason: 'bank_entry_not_found' });
+    if (!mayEdit(req, entry)) return res.status(403).json({ error: 'You cannot modify this entry.', code: 403, reason: 'bank_entry_not_editable' });
+    const { entryId, createdId } = unmatchEntry(database, entry.id);
+    const read = database.prepare('SELECT * FROM budget_entries WHERE id = ?');
+    const [restored, created] = maskEntries(req, [read.get(entryId), read.get(createdId)]).map(presentEntry);
+    return res.json({ data: { entry: restored, created } });
+  } catch (err) {
+    return connectionRefusal(res, err, next);
   }
 });
 

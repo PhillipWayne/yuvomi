@@ -20,7 +20,7 @@ npm run test:bank-matching  # Abgleich nach FA-016: erwartete Buchung einer Seri
 npm run test:bank-rules  # Eigene Regeln und Kategorien (FA-012, FA-015; Platzhalter)
 npm run test:bank-visibility  # Sichtbarkeit von Bank-Buchungen je Person: Maske, Filter, Export, Suche, Konten (NFA-011)
 npm run test:bank-limits  # Grenzen und Hinweise (FA-021; Platzhalter)
-npm run test:bank-connections  # Verbindungsübersicht und Zustand (FA-022; Platzhalter)
+npm run test:bank-connections  # Verbindungen B6 und Abgleich aufheben über HTTP gegen die Attrappe: Übersicht nur eigener Verbindungen mit Zustand aktiv, läuft bald ab (ab 7 Tagen), abgelaufen, widerrufen und je Konto nicht freigegeben in der Zeitzone des Haushalts, nur mit Schreibrecht (FA-022); Sichtbarkeit geteilt → privat → geteilt über das Register mit abgeglichener Buchung des Eigentümers und einer zweiten Person, Liste und Suche (FA-005, FA-006); Angleichen des Anfangsbestands eines vorhandenen Kontos (FA-004); Trennen eines von zwei Konten ohne und des letzten mit Widerruf laut Buchführung der Attrappe, Buchungen bleiben, erneutes Verbinden ohne Doppel (FA-024, NFA-016); Abgleich aufheben mit Abo, Serie, Maske und 409 (FA-017); Nicht-Eigentümer und Administratoren abgewiesen (NFA-012); Entfernen einer Person widerruft ihre Sessions
 npm run test:bank-stats  # Statistik inkl. Jahresstatistik mit 20.000 Buchungen (NFA-007; Platzhalter)
 npm run test:bank-other-bank  # Fremde Banken (Nicht-Sparkassen) (Platzhalter)
 npm run test:bank-ui  # Oberflächenmodule der Bank-Integration über `test/test-browser-loader.mjs` (Platzhalter)

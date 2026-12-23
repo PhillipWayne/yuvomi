@@ -178,6 +178,100 @@ function bankFlowPaths() {
   };
 }
 
+const BANK_ACCOUNT_ID = { name: 'id', in: 'path', required: true, description: 'Linked account (`budget_bank_accounts.id`, `accounts[].id` of `GET /bank/connections`).', schema: { type: 'integer', minimum: 1 } };
+const OWNER_REASONS = 'Not a positive integer: `400` `bank_account_invalid`; unknown: `404` `bank_account_not_found`; another person\'s account, administrators included: `403` `bank_not_owner`.';
+
+/** Managing the own connections (B6) and undoing a match (FA-017). */
+function bankConnectionPaths() {
+  return {
+    '/api/v1/budget/bank/connections': {
+      get: op({
+        tag: 'Budget',
+        summary: 'The own bank connections with their accounts and states (write access to the budget)',
+        description: '`data: [{ id, institution, country, consent_granted_at, consent_valid_until, valid_until_date, revoked_at, created_at, state, accounts: [{ id, name, iban_last4, budget_account_id, budget_account_name, visibility, state, last_sync_at, oldest_booking_date, imported_count, bank_balance, bank_balance_at, balance, balance_difference }] }]`. Only the connections of the caller; another person\'s never appear. `state` of a connection: `revoked` (reported by the service), `expired` (last day before today), `expiring` (at most 7 days left) or `active`; days in the time zone of the household, `valid_until_date` is the last day. An account has the state of its connection, or `not_granted` when the last renewal did not grant it again (no fetch; renew or disconnect). `balance` is the balance in Yuvomi (booked bookings up to today), `balance_difference` the bank\'s balance of the last fetch minus it, `null` without a balance from the bank. The IBAN is only shown with its last four characters. Needs write access to the budget: `403` `module_read_only`, `module_access_denied` or, for an API token without `budget:write`, `bank_write_required`.',
+        responses: {
+          200: ok('The own connections in `data`'),
+          401: UNAUTHORIZED,
+          403: apiError('No write access to the budget (`module_read_only`, `module_access_denied`, `bank_write_required`).'),
+          500: SERVER_ERROR,
+        },
+      }),
+    },
+    '/api/v1/budget/bank/accounts/{id}': {
+      patch: op({
+        tag: 'Budget',
+        summary: 'Change the visibility of a linked account and of all its bookings (owner only)',
+        stateChanging: true,
+        description: `In one transaction: the linked account gets \`visibility\`, and every booking the register gives to its budget account is rewritten. Bookings of the owner (created and matched) become \`shared\` (shared) or \`shared_amount\` (private, "amount only"). Matched bookings of other people keep visibility, title, category, note and receipts, but lose the bank's merchant and remittance on \`private\` and get them back on \`shared\`. \`data: { updated_entries }\`. \`private\` only with separate budgets: \`400\` \`bank_private_requires_personal_mode\`; another value: \`400\` \`bank_visibility_invalid\`. ${OWNER_REASONS}`,
+        params: [BANK_ACCOUNT_ID],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object', required: ['visibility'], properties: { visibility: { type: 'string', enum: ['shared', 'private'] } } } } },
+        },
+        responses: {
+          200: ok('`data: { updated_entries }`'),
+          400: apiError('`bank_visibility_invalid`, `bank_private_requires_personal_mode`, `bank_account_invalid`, or a body outside the schema.'),
+          401: UNAUTHORIZED,
+          403: apiError('`bank_not_owner`.'),
+          404: apiError('`bank_account_not_found`.'),
+          500: SERVER_ERROR,
+        },
+      }),
+      delete: op({
+        tag: 'Budget',
+        summary: 'Disconnect a linked account (owner only)',
+        stateChanging: true,
+        description: `Deletes the linked account with its account id, IBAN and balance at once; Yuvomi never fetches it again. The service revokes consents only as a whole: with further accounts on the same connection the consent stays for them (\`revoked_consent: false\`); the last account first revokes the consent at the service (best effort) and then removes the connection too. Bookings, the budget account and the mark "connection removed" stay; connecting the same account again creates no double bookings. \`data: { revoked_consent, connection_removed }\`. ${OWNER_REASONS}`,
+        params: [BANK_ACCOUNT_ID],
+        responses: {
+          200: ok('`data: { revoked_consent, connection_removed }`'),
+          400: apiError('`bank_account_invalid`.'),
+          401: UNAUTHORIZED,
+          403: apiError('`bank_not_owner`.'),
+          404: apiError('`bank_account_not_found`.'),
+          500: SERVER_ERROR,
+        },
+      }),
+    },
+    '/api/v1/budget/bank/accounts/{id}/align-balance': {
+      post: op({
+        tag: 'Budget',
+        summary: 'Align the starting balance with the balance of the bank (owner only)',
+        stateChanging: true,
+        description: `On confirmation the starting balance of the budget account is set so its balance (booked bookings up to today) equals the balance the bank reported with the last fetch. \`data: { account_id, budget_account_id, starting_balance, balance, bank_balance }\`. No balance from the bank: \`409\` \`bank_balance_unavailable\`, nothing changes. ${OWNER_REASONS}`,
+        params: [BANK_ACCOUNT_ID],
+        responses: {
+          200: ok('`data: { account_id, budget_account_id, starting_balance, balance, bank_balance }`'),
+          400: apiError('`bank_account_invalid`.'),
+          401: UNAUTHORIZED,
+          403: apiError('`bank_not_owner`.'),
+          404: apiError('`bank_account_not_found`.'),
+          409: apiError('`bank_balance_unavailable`.'),
+          500: SERVER_ERROR,
+        },
+      }),
+    },
+    '/api/v1/budget/bank/entries/{id}/unmatch': {
+      post: op({
+        tag: 'Budget',
+        summary: 'Undo the automatic match of a booking with a bank transaction',
+        stateChanging: true,
+        description: 'For whoever may edit the booking. The booking gets back its state before the match (day, booked or expected, visibility) without the bank\'s merchant and remittance; a subscription payment the match renewed is taken back. The bank transaction becomes a booking of its own (origin bank) with the owner and the current visibility of the linked account, and a later fetch neither creates it again nor matches it with the same booking. `data: { entry, created }`, both masked like every booking (no `bank_match_prev`, only `bank_matched`). Unknown booking: `404` `bank_entry_not_found`; not editable: `403` `bank_entry_not_editable`; not matched: `409` `bank_entry_not_matched`; the subscription changed since the match, or the match can no longer be traced: `409` `bank_unmatch_stale`, nothing changes.',
+        params: [{ name: 'id', in: 'path', required: true, description: 'Booking id.', schema: { type: 'integer', minimum: 1 } }],
+        responses: {
+          200: ok('`data: { entry, created }`'),
+          400: { $ref: '#/components/responses/BadRequest' },
+          401: UNAUTHORIZED,
+          403: apiError('`bank_entry_not_editable`.'),
+          404: apiError('`bank_entry_not_found`.'),
+          409: apiError('`bank_entry_not_matched` or `bank_unmatch_stale`.'),
+          500: SERVER_ERROR,
+        },
+      }),
+    },
+  };
+}
+
 export function budgetBankPaths() {
   return {
     '/api/v1/budget/bank/access': {
@@ -268,6 +362,7 @@ export function budgetBankPaths() {
       }),
     },
     ...bankFlowPaths(),
+    ...bankConnectionPaths(),
     '/api/v1/budget/bank/status': {
       get: op({
         tag: 'Budget',

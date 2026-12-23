@@ -21,6 +21,11 @@
  *      balance so the balance in Yuvomi equals the bank's (FA-004);
  *   6. return the result (new, matched, unassigned, period).
  *
+ * `unmatchEntry()` undoes a match (FA-017) from what step 3 kept in
+ * `bank_match_prev`: the booking gets its state before the match back, a
+ * renewed subscription is taken back through B11, and the bank transaction
+ * becomes a booking of its own that the register points to.
+ *
  * Nothing awaits in here: the caller (B8) fetched everything before, and a
  * failure anywhere rolls the whole account back, so an interrupted or repeated
  * fetch ends in the same state as an uninterrupted one (NFA-023). Bookings that
@@ -46,7 +51,7 @@ import { withTx } from '../../db/tx.ts';
 import type { TxDatabase } from '../../db/tx.ts';
 import { BUDGET_UNASSIGNED_CATEGORY, bankAccountIsPrivate, bankEntryVisibility } from '../../authorize/index.ts';
 import { generateRecurringInstances } from '../budget-occurrences.js';
-import { loadSubscription, renewBooking, syncReminder } from '../subscription-renewal.js';
+import { loadSubscription, renewBooking, revertRenewal, syncReminder } from '../subscription-renewal.js';
 import { resolveRenewal } from '../subscriptions.js';
 import { resolveHouseholdLocale, translate } from '../../utils/i18n.js';
 import { todayKey } from '../../utils/timezone.js';
@@ -240,8 +245,11 @@ function joinMatch(
   return renewed;
 }
 
-/** FA-004: starting balance = bank balance - booked bookings up to today. */
-function alignStartingBalance(database: ImportDb, budgetAccountId: number, balance: number, now: Date): void {
+/**
+ * FA-004: starting balance = bank balance - booked bookings up to today. Runs
+ * inside the caller's transaction (the import, or B6 on confirmation).
+ */
+export function alignStartingBalance(database: ImportDb, budgetAccountId: number, balance: number, now: Date): void {
   const today = todayKey(database, now);
   const row = database.prepare(`
     SELECT COALESCE(SUM(amount), 0) AS total FROM budget_entries
@@ -350,5 +358,130 @@ export function importAccountTransactions(database: ImportDb, input: ImportInput
       result.startingBalanceAligned = true;
     }
     return result;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Unmatching (FA-017)
+// ---------------------------------------------------------------------------
+
+/** The match cannot be undone as it was stored (`bank_unmatch_stale`) or there is none (`bank_entry_not_matched`). */
+export class BankUnmatchError extends Error {
+  status: 409;
+  reason: 'bank_unmatch_stale' | 'bank_entry_not_matched';
+  constructor(reason: BankUnmatchError['reason']) {
+    super('The match of this booking cannot be undone.');
+    this.name = 'BankUnmatchError';
+    this.status = 409;
+    this.reason = reason;
+  }
+}
+
+type MatchPrev = {
+  date: string;
+  is_pending: number;
+  visibility: string;
+  subscription?: {
+    id: number; next_payment_date: string; occurrences_done: number;
+    budget_entry_id: number | null; enabled: number; completed_at: string | null;
+  };
+  txn: { amount: number; booking_date: string; merchant: string | null; remittance: string | null };
+};
+
+type MatchedEntry = { id: number; bank_match_prev: string | null; recurrence_parent_id: number | null; due_date: string | null };
+type RegisterRow = { txn_key: string; budget_account_id: number | null };
+
+function readMatchPrev(raw: string | null): MatchPrev | null {
+  if (raw === null) return null;
+  try {
+    const prev = JSON.parse(raw) as Partial<MatchPrev>;
+    const txn = prev.txn;
+    if (typeof prev.date !== 'string' || typeof prev.visibility !== 'string' || !txn || typeof txn !== 'object'
+      || typeof txn.amount !== 'number' || typeof txn.booking_date !== 'string') return null;
+    return prev as MatchPrev;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Takes back the renewal the match made (B11). The paid booking first gets the
+ * day the renewal booked it on, so revertRenewal() recognises it; a
+ * subscription changed since then (paid again, edited, deleted) leaves
+ * everything as it is: `bank_unmatch_stale`.
+ */
+function revertMatchedRenewal(database: ImportDb, entryId: number, saved: NonNullable<MatchPrev['subscription']>): void {
+  const current = loadSubscription(database, saved.id);
+  if (!current) throw new BankUnmatchError('bank_unmatch_stale');
+  database.prepare('UPDATE budget_entries SET date = ? WHERE id = ?').run(saved.next_payment_date, entryId);
+  const reverted = revertRenewal(database, current, {
+    next_payment_date: saved.next_payment_date,
+    occurrences_done: Number(saved.occurrences_done || 0),
+    enabled: saved.enabled ? 1 : 0,
+    paid_entry_id: entryId,
+    next_entry_id: current.budget_entry_id ?? null,
+  });
+  if (!reverted) throw new BankUnmatchError('bank_unmatch_stale');
+  syncReminder(database, loadSubscription(database, saved.id));
+}
+
+/** Owner and visibility of the booking the transaction becomes: those of the linked account. */
+function unmatchTarget(database: ImportDb, budgetAccountId: number): { ownerId: number; visibility: string } | null {
+  const linked = database.prepare(`
+    SELECT ba.visibility, c.owner_id
+      FROM budget_bank_accounts ba JOIN budget_bank_connections c ON c.id = ba.connection_id
+     WHERE ba.budget_account_id = ?
+  `).get(budgetAccountId) as { visibility: string; owner_id: number } | undefined;
+  if (linked) return { ownerId: linked.owner_id, visibility: bankEntryVisibility(linked.visibility) };
+  // Disconnected since: the person who connected it owns the budget account
+  // (B5 only links own accounts); "amount only" is the answer that shows
+  // nothing of a formerly private account.
+  const account = database.prepare('SELECT created_by FROM budget_accounts WHERE id = ?').get(budgetAccountId) as { created_by: number | null } | undefined;
+  if (!account || account.created_by == null) return null;
+  return { ownerId: account.created_by, visibility: bankEntryVisibility('private') };
+}
+
+/**
+ * FA-017: undoes the automatic match of a booking in one transaction. The
+ * booking gets back its state before the match (day, booked or expected,
+ * visibility) without merchant and remittance; a renewed subscription is taken
+ * back (B11). The bank transaction becomes a booking of its own with the owner
+ * and the current visibility of the linked account and the first matching rule
+ * of the owner, and the register points to it (`kind = 'created'`), so a later
+ * fetch neither creates it again nor matches it with the same booking.
+ * Returns the ids of the restored and of the new booking.
+ */
+export function unmatchEntry(database: ImportDb, entryId: number): { entryId: number; createdId: number } {
+  return withTx(database, () => {
+    const entry = database.prepare('SELECT id, bank_match_prev, recurrence_parent_id, due_date FROM budget_entries WHERE id = ?')
+      .get(entryId) as MatchedEntry | undefined;
+    if (!entry || entry.bank_match_prev === null) throw new BankUnmatchError('bank_entry_not_matched');
+    const prev = readMatchPrev(entry.bank_match_prev);
+    const register = database.prepare(`
+      SELECT txn_key, budget_account_id FROM budget_bank_transactions WHERE entry_id = ? AND kind = 'matched' ORDER BY created_at LIMIT 1
+    `).get(entry.id) as RegisterRow | undefined;
+    if (!prev || !register || register.budget_account_id == null) throw new BankUnmatchError('bank_unmatch_stale');
+    const target = unmatchTarget(database, register.budget_account_id);
+    if (!target) throw new BankUnmatchError('bank_unmatch_stale');
+    if (prev.subscription) revertMatchedRenewal(database, entry.id, prev.subscription);
+    // The due day kept for a moved occurrence of a series is the restored day again.
+    const dueDate = entry.recurrence_parent_id !== null && entry.due_date === prev.date ? null : entry.due_date;
+    database.prepare(`
+      UPDATE budget_entries
+         SET date = ?, is_pending = ?, visibility = ?, due_date = ?, merchant = NULL, remittance = NULL,
+             bank_booking_date = NULL, bank_match_prev = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+       WHERE id = ?
+    `).run(prev.date, prev.is_pending ? 1 : 0, prev.visibility, dueDate, entry.id);
+    const { txn } = prev;
+    const rule = firstMatchingRule(loadOwnerRules(database, target.ownerId), txn);
+    const fallbackTitle = translate(resolveHouseholdLocale(database), 'budget.bank.default_title');
+    const createdId = Number(prepareWriters(database).insertEntry.run(
+      bookingTitle(txn.merchant, txn.remittance, fallbackTitle), roundCents(txn.amount),
+      rule ? rule.category : BUDGET_UNASSIGNED_CATEGORY, rule ? rule.subcategory : '',
+      txn.booking_date, target.ownerId, target.ownerId, target.visibility, register.budget_account_id,
+      txn.merchant, txn.remittance, txn.booking_date, rule ? rule.ruleId : null,
+    ).lastInsertRowid);
+    database.prepare("UPDATE budget_bank_transactions SET entry_id = ?, kind = 'created' WHERE txn_key = ?").run(createdId, register.txn_key);
+    return { entryId: entry.id, createdId };
   });
 }
