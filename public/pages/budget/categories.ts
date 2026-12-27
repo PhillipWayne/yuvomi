@@ -62,6 +62,12 @@ const SUBCATEGORY_I18N = (): Record<string, string> => ({
 
 /** Muss mit BUDGET_MASKED_CATEGORY in server/services/budget-visibility.js uebereinstimmen. */
 const MASKED_CATEGORY = '__private__';
+/** Muss mit BUDGET_UNASSIGNED_CATEGORY des Servers uebereinstimmen: eine Bankbuchung ohne Kategorie (FA-013). */
+export const UNASSIGNED_CATEGORY = '__unassigned__';
+/** Sammelposten der Haendler-Auswertung ohne Haendler (server/routes/budget/visibility.js). */
+export const NO_MERCHANT = '__none__';
+/** Sammelposten fremder Nur-Betrag-Buchungen in der Haendler-Auswertung. */
+export const MASKED_MERCHANT = '__private__';
 
 /* Reihenfolge = Offenheit, von geschlossen nach offen. 'shared_amount' steht
  * zwischen den beiden, weil es genau das ist: die halbe Oeffnung (#659).
@@ -73,6 +79,7 @@ export function categoryLabel(category: string | CategoryItem | null | undefined
   // Kategorie und steht in keiner Kategorienliste - er kommt vom Server als
   // Schluessel, damit die Maske nicht an einer Sprache klebt.
   if (category === MASKED_CATEGORY) return t('budget.maskedCategory');
+  if (category === UNASSIGNED_CATEGORY) return t('budget.bank.unassigned');
   if (category === SAVINGS_CHART_CATEGORY) return t('budget.catSaving');
   const item = typeof category === 'object'
     ? category
@@ -80,6 +87,22 @@ export function categoryLabel(category: string | CategoryItem | null | undefined
   const key = item?.key ?? category;
   const name = item?.name ?? category;
   return budgetCategoryLabel(key as string, name as string, t);
+}
+
+/**
+ * Der Name eines Haendlers in Listen und Auswertung. Die Sammelposten des
+ * Servers (`__private__`, `__none__`) kommen als Schluessel und werden hier
+ * uebersetzt; ein echter Haendler steht, wie die Bank ihn nennt.
+ */
+export function merchantLabel(merchant: string | null | undefined): string {
+  if (merchant === MASKED_CATEGORY) return t('budget.maskedCategory');
+  if (merchant == null || merchant === '' || merchant === NO_MERCHANT) return t('budget.bank.noMerchant');
+  return merchant;
+}
+
+/** Die Herkunft einer Buchung als Wort: selbst erfasst oder von der Bank (FA-018). */
+export function originLabel(origin: string | null | undefined): string {
+  return origin === 'bank' ? t('budget.bank.originBank') : t('budget.bank.originManual');
 }
 
 export function subcategoryLabel(subcategory: string | CategoryItem | null | undefined): string {

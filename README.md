@@ -161,6 +161,35 @@ and your data*.
 
 ---
 
+## Running the checks locally
+
+```bash
+npm ci
+npm run build
+npm run typecheck
+npm run lint
+npm run check:bank
+```
+
+`npm run check:bank` runs the bank-integration suites plus the existing suites they depend on
+(list in `docs/test-suites.md`). `npm ci` brings the pinned Chromium for Puppeteer along: its
+install step (allowed in `allowScripts`) downloads it to `~/.cache/puppeteer`, and the browser
+suites start it from there without another download. What the project cannot bring along itself:
+
+- The checks need the devDependencies (Vite, TypeScript, oxlint, Puppeteer). With
+  `NODE_ENV=production` in the environment npm leaves them out and `npm run build` ends with
+  `vite: not found`; install with `npm ci --include=dev` there, or unset `NODE_ENV` first.
+- If Puppeteer's install step did not run (`--ignore-scripts`, `PUPPETEER_SKIP_DOWNLOAD`),
+  fetch the browser once with `npx puppeteer browsers install chrome`.
+- Chromium needs its system libraries; without them it ends with
+  `error while loading shared libraries`. On Debian 12:
+  `apt-get install libglib2.0-0 libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libatspi2.0-0
+  libdbus-1-3 libcups2 libxcb1 libxkbcommon0 libasound2 libgbm1 libx11-6 libxext6 libxcomposite1
+  libxdamage1 libxfixes3 libxrandr2 libcairo2 libpango-1.0-0`.
+- No compiler tools are needed on Linux, macOS or Windows: the native SQLite module ships prebuilt
+  binaries and its install script is switched off in `allowScripts` (`package.json`). On another
+  platform, build it by hand with `make`, `g++` and Python 3.
+
 ## Install
 
 **From your NAS app store** - [TrueNAS SCALE](https://yuvomi.cloud/install.html#truenas),

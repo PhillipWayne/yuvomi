@@ -29,16 +29,46 @@ function pathId(req, name = 'id') {
 }
 
 /**
+ * Das Kennzeichen der Bankverbindung je Konto (B13, FA-009, FA-024), fuer jeden
+ * Betrachter: `linked` (ein verbundenes Bankkonto bucht hierher),
+ * `last_sync_at` (letzter erfolgreicher Abruf), `is_owner` (der Betrachter hat
+ * es verbunden und darf abrufen) und `disconnected` (es war verbunden, die
+ * Verbindung ist getrennt). Der Schluessel aus der IBAN (`bank_account_key`)
+ * bleibt im Server - er dient nur diesem Kennzeichen und dem Wiedererkennen.
+ * @param {any} req
+ * @param {any[]} accounts  Zeilen aus listAccounts()
+ */
+function withBankStatus(req, accounts) {
+  const viewer = req.authUserId || req.session.userId;
+  const links = new Map(db.get().prepare(`
+    SELECT ba.budget_account_id AS account_id, ba.last_sync_at, c.owner_id
+      FROM budget_bank_accounts ba JOIN budget_bank_connections c ON c.id = ba.connection_id
+  `).all().map((/** @type {any} */ row) => [row.account_id, row]));
+  return accounts.map(({ bank_account_key: key, ...account }) => {
+    const link = links.get(account.id);
+    return {
+      ...account,
+      bank: {
+        linked: Boolean(link),
+        last_sync_at: link?.last_sync_at ?? null,
+        is_owner: Boolean(link) && link.owner_id === viewer,
+        disconnected: !link && key != null,
+      },
+    };
+  });
+}
+
+/**
  * GET /api/v1/budget/accounts
  * Listet Konten mit Startsaldo und laufendem Saldo; zusätzlich das Gesamt-Nettovermögen.
  * Query: ?include_archived=1  (default: nur aktive Konten)
- * Response: { data: { accounts: [], net_worth, net_worth_approx?, net_worth_rates_at?, net_worth_by_currency? } }
+ * Response: { data: { accounts: [{ ..., bank }], net_worth, net_worth_approx?, net_worth_rates_at?, net_worth_by_currency? } }
  * (netWorthSummary in helpers.js, #2302)
  */
 router.get('/accounts', validateRequest(), (req, res) => {
   const database = db.get();
   const includeArchived = req.query.include_archived === '1' || req.query.include_archived === 'true';
-  const accounts = listAccounts(includeArchived, budgetFilter(req, 'e', { scoped: false }));
+  const accounts = withBankStatus(req, listAccounts(includeArchived, budgetFilter(req, 'e', { scoped: false })));
   res.json({ data: { accounts, ...netWorthSummary(database, accounts) } });
 });
 
@@ -84,7 +114,7 @@ router.post('/accounts', validateRequest(), (req, res) => {
     vBank.value, vLimit.value === null ? null : cents(vLimit.value)
   );
 
-  const account = listAccounts(true, budgetFilter(req, 'e', { scoped: false })).find((a) => a.id === Number(result.lastInsertRowid));
+  const account = withBankStatus(req, listAccounts(true, budgetFilter(req, 'e', { scoped: false }))).find((a) => a.id === Number(result.lastInsertRowid));
   res.status(201).json({ data: account });
 });
 
@@ -190,7 +220,7 @@ router.put('/accounts/:id', validateRequest(), async (req, res) => {
     await resyncSubscriptionBookings(subscriptionsOn(id));
   }
 
-  const account = listAccounts(true, budgetFilter(req, 'e', { scoped: false })).find((a) => a.id === id);
+  const account = withBankStatus(req, listAccounts(true, budgetFilter(req, 'e', { scoped: false }))).find((a) => a.id === id);
   res.json({ data: account });
 });
 
@@ -200,6 +230,8 @@ router.put('/accounts/:id', validateRequest(), async (req, res) => {
  * Haengen danach noch Buchungen daran, die der Aufrufer nicht sieht (fremde
  * private im personal-Modus), bleibt das Konto fuer sie als Huelle stehen
  * (ACCOUNT_SHELL, helpers.js) - die Antwort ist dieselbe 204.
+ * Ein mit einer Bank verbundenes Konto wird mit 409 (reason bank_account_connected)
+ * abgelehnt, bis es ueber DELETE /bank/accounts/:id getrennt ist.
  * Response: 204 No Content
  */
 router.delete('/accounts/:id', validateRequest(), async (req, res) => {
@@ -207,6 +239,13 @@ router.delete('/accounts/:id', validateRequest(), async (req, res) => {
   const filter = budgetFilter(req, 'e', { scoped: false });
   const existing = db.get().prepare('SELECT id, archived FROM budget_accounts WHERE id = ?').get(id);
   if (accountGoneFor(existing, filter)) return res.status(404).json({ error: 'Account not found', code: 404 });
+
+  // Ein verbundenes Konto wird nur ueber die Trennen-Logik (DELETE
+  // /bank/accounts/:id, nur Eigentuemer, Widerruf beim letzten Konto) geloest:
+  // sonst blieben Verbindung und Session ohne Konto zurueck (FA-024, NFA-012, NFA-016).
+  if (db.get().prepare('SELECT 1 FROM budget_bank_accounts WHERE budget_account_id = ? LIMIT 1').get(id)) {
+    return refuse(res, [refusal('bank_account_connected', 'This account is connected to a bank. Disconnect it first.')], 409);
+  }
 
   // Nur SICHTBARE Umbuchungen sperren: eine fremde private Umbuchung haelt
   // die Huelle fest, statt mit 409 zu verraten, dass es sie gibt.

@@ -142,7 +142,7 @@ const STUBS = {
       ].join('');
     };
     export const getSupportedLocales = () => globalThis.__supportedLocales ?? ['de', 'en'];
-    export const formatDate = (d) => String(d);
+    export const formatDate = (d) => (globalThis.__formatDate ?? String)(d);
     // Tag+Monat und volles Datum sehen im Stub gleich aus. Wer pruefen will,
     // WELCHES von beiden gerufen wurde (relativeDateLabel), setzt
     // globalThis.__formatDayMonth - dasselbe Muster wie __locale.

@@ -29,7 +29,7 @@ const { default: budgetRouter,
   computeStats, statsHandler,
 } = await import('../server/routes/budget.js');
 
-const [entries, categories, loans, accounts, plans, stats, transfers] = await Promise.all([
+const [entries, categories, loans, accounts, plans, stats, transfers, bank, bankRules, limits] = await Promise.all([
   import('../server/routes/budget/entries.js'),
   import('../server/routes/budget/categories.js'),
   import('../server/routes/budget/loans.js'),
@@ -37,6 +37,9 @@ const [entries, categories, loans, accounts, plans, stats, transfers] = await Pr
   import('../server/routes/budget/plans.js'),
   import('../server/routes/budget/stats.js'),
   import('../server/routes/budget/transfers.js'),
+  import('../server/routes/budget/bank.js'),
+  import('../server/routes/budget/bank-rules.js'),
+  import('../server/routes/budget/limits.js'),
 ]);
 const entriesRouter = entries.default;
 const categoriesRouter = categories.default;
@@ -45,6 +48,9 @@ const accountsRouter = accounts.default;
 const plansRouter = plans.default;
 const statsRouter = stats.default;
 const transfersRouter = transfers.default;
+const bankRouter = bank.default;
+const bankRulesRouter = bankRules.default;
+const limitsRouter = limits.default;
 
 /** Sammelt rekursiv alle {METHOD path}-Paare eines Express-Routers (inkl. gemounteter Sub-Router). */
 function collectRoutes(router) {
@@ -112,19 +118,49 @@ const EXPECTED = [
   'GET /plans',
   'PUT /plans/:category',
   'DELETE /plans/:category',
+  // bank
+  'GET /bank/access',
+  'PUT /bank/access',
+  'DELETE /bank/access',
+  'GET /bank/status',
+  'POST /bank/sync',
+  'GET /bank/sync/:jobId',
+  'GET /bank/institutions',
+  'POST /bank/flows',
+  'GET /bank/callback',
+  'GET /bank/flows/:id',
+  'DELETE /bank/flows/:id',
+  'POST /bank/flows/:id/complete',
+  'GET /bank/connections',
+  'PATCH /bank/accounts/:id',
+  'DELETE /bank/accounts/:id',
+  'POST /bank/accounts/:id/align-balance',
+  'POST /bank/entries/:id/unmatch',
+  'GET /bank/rules',
+  'POST /bank/rules',
+  'PUT /bank/rules/order',
+  'PUT /bank/rules/:id',
+  'DELETE /bank/rules/:id',
+  'POST /bank/rules/:id/apply',
+  // limits (B10)
+  'GET /limits/personal',
+  'PUT /limits/personal/:category',
+  'DELETE /limits/personal/:category',
+  'GET /limits/notices',
+  'POST /limits/notices/dismiss',
   // stats
   'GET /stats',
 ];
 
-test('Orchestrator ergibt exakt die erwartete Routentabelle (39 Routen)', () => {
+test('Orchestrator ergibt exakt die erwartete Routentabelle (67 Routen)', () => {
   const actual = collectRoutes(budgetRouter).sort();
   assert.deepEqual(actual, [...EXPECTED].sort());
-  assert.equal(actual.length, 39);
+  assert.equal(actual.length, 67);
 });
 
 test('die Cluster-Router zusammen ergeben genau die Orchestrator-Routen (keine verlorene/doppelte Route)', () => {
   const perModule = [
-    entriesRouter, categoriesRouter, loansRouter, accountsRouter, plansRouter, statsRouter, transfersRouter,
+    entriesRouter, categoriesRouter, loansRouter, accountsRouter, plansRouter, statsRouter, transfersRouter, bankRouter, bankRulesRouter, limitsRouter,
   ].flatMap(collectRoutes);
   // keine Route kommt in mehr als einem Cluster-Router vor
   const seen = new Set();

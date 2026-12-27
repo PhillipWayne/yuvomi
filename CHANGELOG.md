@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Sparkasse accounts can be linked to the budget, and their transactions come in by themselves on request.** An administrator enters the access for the household once under "Bankverbindung" in the household settings; each member then connects their own Sparkasse account through Enable Banking, signs in at the Sparkasse, and chooses which accounts to take over, whether each one is a new or an existing budget account, and whether it is shared or private. "Fetch transactions" imports only booked transactions and never imports one twice; new transactions are matched against entries that already exist (same amount to the cent, at most five days apart), and a match can be undone. Categories come from rules that each person keeps for their own accounts. The Statistics tab gains a breakdown by merchant. Consent renews in the Sparkasse app before it runs out, a single account can be disconnected, and the balance can be aligned with the bank's. The feature is optional: a household that does not set it up sees nothing new apart from its entry under Settings. It needs outgoing HTTPS to `api.enablebanking.com` and an address for Yuvomi that the browser can reach over HTTPS (see [installation.md](docs/installation.md) and [bankverbindung.md](docs/bankverbindung.md)).
+- **Personal spending limits and the notices for limits and expiring consents are shown in the budget.** Under separate budgets each person sets monthly limits per expense category for their own private accounts under Plan → Meine Grenzen; only their own expenses of the month count, and only they see them. Notices say which household category or personal limit is exceeded, and from seven days before a consent expires; each can be hidden for the rest of the month. There is no push message and no e-mail.
+
+### Changed
+- **Bank connections are part of Yuvomi's scope.** [docs/SCOPE.md](docs/SCOPE.md) no longer rules out a bank connection in the core. The decision and its reasons are in [docs/DECISIONS.md](docs/DECISIONS.md), entry 23. The privacy notes for self-hosters describe the data that goes to the service and how it is deleted.
+
 ### Fixed
 - **AI assistants can read, change and delete entries when they send the path or query as text**
   (#2744). `call_api_operation` took `path_params` and `query` only as an object; a client that

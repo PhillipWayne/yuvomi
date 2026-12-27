@@ -2434,6 +2434,98 @@ main#component-root
                     font-size: 20px
                     font-weight: 600
                     line-height: 26px
+                  div.budget-stats__by.segmented
+                    display: inline-flex
+                    box-sizing: border-box
+                    margin-bottom: 12px
+                    padding-top: 2px
+                    padding-right: 2px
+                    padding-bottom: 2px
+                    padding-left: 2px
+                    border-top-width: 1px
+                    border-right-width: 1px
+                    border-bottom-width: 1px
+                    border-left-width: 1px
+                    border-top-style: solid
+                    border-right-style: solid
+                    border-bottom-style: solid
+                    border-left-style: solid
+                    border-top-color: rgb(228, 224, 215)
+                    border-right-color: rgb(228, 224, 215)
+                    border-bottom-color: rgb(228, 224, 215)
+                    border-left-color: rgb(228, 224, 215)
+                    border-top-left-radius: 12px
+                    border-top-right-radius: 12px
+                    border-bottom-right-radius: 12px
+                    border-bottom-left-radius: 12px
+                    background-color: rgb(237, 234, 227)
+                    row-gap: 4px
+                    column-gap: 4px
+                    button.is-active.segmented__item
+                      display: flex
+                      min-width: auto
+                      min-height: 44px
+                      padding-top: 0px
+                      padding-right: 12px
+                      padding-bottom: 0px
+                      padding-left: 12px
+                      border-top-width: 0px
+                      border-right-width: 0px
+                      border-bottom-width: 0px
+                      border-left-width: 0px
+                      border-top-style: none
+                      border-right-style: none
+                      border-bottom-style: none
+                      border-left-style: none
+                      border-top-left-radius: 10px
+                      border-top-right-radius: 10px
+                      border-bottom-right-radius: 10px
+                      border-bottom-left-radius: 10px
+                      background-color: rgb(255, 255, 255)
+                      box-shadow: rgb(133, 127, 118) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0.08) 0px 1px 2px 0px
+                      justify-content: center
+                      align-items: center
+                      row-gap: 4px
+                      column-gap: 4px
+                      color: color(srgb 0.0752941 0.355686 0.32902)
+                      font-size: 14px
+                      font-weight: 500
+                      line-height: 20.58px
+                      text-align: center
+                      white-space: nowrap
+                      cursor: pointer
+                    button.segmented__item
+                      display: flex
+                      min-width: auto
+                      min-height: 44px
+                      padding-top: 0px
+                      padding-right: 12px
+                      padding-bottom: 0px
+                      padding-left: 12px
+                      border-top-width: 0px
+                      border-right-width: 0px
+                      border-bottom-width: 0px
+                      border-left-width: 0px
+                      border-top-style: none
+                      border-right-style: none
+                      border-bottom-style: none
+                      border-left-style: none
+                      border-top-left-radius: 10px
+                      border-top-right-radius: 10px
+                      border-bottom-right-radius: 10px
+                      border-bottom-left-radius: 10px
+                      background-color: rgba(0, 0, 0, 0)
+                      justify-content: center
+                      align-items: center
+                      row-gap: 4px
+                      column-gap: 4px
+                      color: rgb(99, 97, 91)
+                      font-size: 14px
+                      font-weight: 500
+                      line-height: 20.58px
+                      text-align: center
+                      white-space: nowrap
+                      cursor: pointer
                   p.budget-stats__compare-note
                     box-sizing: border-box
                     margin-top: -4px
@@ -2512,16 +2604,33 @@ main#component-root
                           grid-template-columns: subgrid
                           grid-column-start: 1
                           grid-column-end: -1
-                          div.budget-bar-row__label
-                            box-sizing: border-box
+                          button.budget-bar-row__label.budget-bar-row__label--link
+                            display: block
                             min-width: auto
                             min-height: auto
+                            padding-top: 0px
+                            padding-right: 0px
+                            padding-bottom: 0px
+                            padding-left: 0px
+                            border-top-width: 0px
+                            border-right-width: 0px
+                            border-bottom-width: 0px
+                            border-left-width: 0px
+                            border-top-style: none
+                            border-right-style: none
+                            border-bottom-style: none
+                            border-left-style: none
+                            background-color: rgba(0, 0, 0, 0)
                             grid-column-start: 1
                             grid-row-start: 1
+                            appearance: none
+                            text-decoration-line: underline
+                            text-decoration-color: rgb(228, 224, 215)
                             font-size: 15px
                             line-height: 22.05px
                             overflow-wrap: anywhere
                             hyphens: auto
+                            cursor: pointer
                           div.budget-bar-row__track
                             position: relative
                             box-sizing: border-box
@@ -2570,6 +2679,12 @@ main#component-root
                               font-size: 13px
                               font-weight: 400
                               line-height: 19.11px
+                            span.budget-bar-row__count
+                              box-sizing: border-box
+                              color: rgb(99, 97, 91)
+                              font-size: 13px
+                              line-height: 19.11px
+                              white-space: nowrap
                           div.budget-bar-row__delta
                             display: flex
                             box-sizing: border-box
@@ -2622,16 +2737,33 @@ main#component-root
                           grid-template-columns: subgrid
                           grid-column-start: 1
                           grid-column-end: -1
-                          div.budget-bar-row__label
-                            box-sizing: border-box
+                          button.budget-bar-row__label.budget-bar-row__label--link
+                            display: block
                             min-width: auto
                             min-height: auto
+                            padding-top: 0px
+                            padding-right: 0px
+                            padding-bottom: 0px
+                            padding-left: 0px
+                            border-top-width: 0px
+                            border-right-width: 0px
+                            border-bottom-width: 0px
+                            border-left-width: 0px
+                            border-top-style: none
+                            border-right-style: none
+                            border-bottom-style: none
+                            border-left-style: none
+                            background-color: rgba(0, 0, 0, 0)
                             grid-column-start: 1
                             grid-row-start: 1
+                            appearance: none
+                            text-decoration-line: underline
+                            text-decoration-color: rgb(228, 224, 215)
                             font-size: 15px
                             line-height: 22.05px
                             overflow-wrap: anywhere
                             hyphens: auto
+                            cursor: pointer
                           div.budget-bar-row__track
                             position: relative
                             box-sizing: border-box
@@ -2682,6 +2814,12 @@ main#component-root
                               font-size: 13px
                               font-weight: 400
                               line-height: 19.11px
+                            span.budget-bar-row__count
+                              box-sizing: border-box
+                              color: rgb(99, 97, 91)
+                              font-size: 13px
+                              line-height: 19.11px
+                              white-space: nowrap
                           div.budget-bar-row__delta
                             display: flex
                             box-sizing: border-box
@@ -2734,16 +2872,33 @@ main#component-root
                           grid-template-columns: subgrid
                           grid-column-start: 1
                           grid-column-end: -1
-                          div.budget-bar-row__label
-                            box-sizing: border-box
+                          button.budget-bar-row__label.budget-bar-row__label--link
+                            display: block
                             min-width: auto
                             min-height: auto
+                            padding-top: 0px
+                            padding-right: 0px
+                            padding-bottom: 0px
+                            padding-left: 0px
+                            border-top-width: 0px
+                            border-right-width: 0px
+                            border-bottom-width: 0px
+                            border-left-width: 0px
+                            border-top-style: none
+                            border-right-style: none
+                            border-bottom-style: none
+                            border-left-style: none
+                            background-color: rgba(0, 0, 0, 0)
                             grid-column-start: 1
                             grid-row-start: 1
+                            appearance: none
+                            text-decoration-line: underline
+                            text-decoration-color: rgb(228, 224, 215)
                             font-size: 15px
                             line-height: 22.05px
                             overflow-wrap: anywhere
                             hyphens: auto
+                            cursor: pointer
                           div.budget-bar-row__track
                             position: relative
                             box-sizing: border-box
@@ -2792,6 +2947,12 @@ main#component-root
                               font-size: 13px
                               font-weight: 400
                               line-height: 19.11px
+                            span.budget-bar-row__count
+                              box-sizing: border-box
+                              color: rgb(99, 97, 91)
+                              font-size: 13px
+                              line-height: 19.11px
+                              white-space: nowrap
                           div.budget-bar-row__delta
                             display: flex
                             box-sizing: border-box
@@ -2844,16 +3005,33 @@ main#component-root
                           grid-template-columns: subgrid
                           grid-column-start: 1
                           grid-column-end: -1
-                          div.budget-bar-row__label
-                            box-sizing: border-box
+                          button.budget-bar-row__label.budget-bar-row__label--link
+                            display: block
                             min-width: auto
                             min-height: auto
+                            padding-top: 0px
+                            padding-right: 0px
+                            padding-bottom: 0px
+                            padding-left: 0px
+                            border-top-width: 0px
+                            border-right-width: 0px
+                            border-bottom-width: 0px
+                            border-left-width: 0px
+                            border-top-style: none
+                            border-right-style: none
+                            border-bottom-style: none
+                            border-left-style: none
+                            background-color: rgba(0, 0, 0, 0)
                             grid-column-start: 1
                             grid-row-start: 1
+                            appearance: none
+                            text-decoration-line: underline
+                            text-decoration-color: rgb(228, 224, 215)
                             font-size: 15px
                             line-height: 22.05px
                             overflow-wrap: anywhere
                             hyphens: auto
+                            cursor: pointer
                           div.budget-bar-row__track
                             position: relative
                             box-sizing: border-box
@@ -2904,6 +3082,12 @@ main#component-root
                               font-size: 13px
                               font-weight: 400
                               line-height: 19.11px
+                            span.budget-bar-row__count
+                              box-sizing: border-box
+                              color: rgb(99, 97, 91)
+                              font-size: 13px
+                              line-height: 19.11px
+                              white-space: nowrap
                           div.budget-bar-row__delta
                             display: flex
                             box-sizing: border-box
@@ -2956,16 +3140,33 @@ main#component-root
                           grid-template-columns: subgrid
                           grid-column-start: 1
                           grid-column-end: -1
-                          div.budget-bar-row__label
-                            box-sizing: border-box
+                          button.budget-bar-row__label.budget-bar-row__label--link
+                            display: block
                             min-width: auto
                             min-height: auto
+                            padding-top: 0px
+                            padding-right: 0px
+                            padding-bottom: 0px
+                            padding-left: 0px
+                            border-top-width: 0px
+                            border-right-width: 0px
+                            border-bottom-width: 0px
+                            border-left-width: 0px
+                            border-top-style: none
+                            border-right-style: none
+                            border-bottom-style: none
+                            border-left-style: none
+                            background-color: rgba(0, 0, 0, 0)
                             grid-column-start: 1
                             grid-row-start: 1
+                            appearance: none
+                            text-decoration-line: underline
+                            text-decoration-color: rgb(228, 224, 215)
                             font-size: 15px
                             line-height: 22.05px
                             overflow-wrap: anywhere
                             hyphens: auto
+                            cursor: pointer
                           div.budget-bar-row__track
                             position: relative
                             box-sizing: border-box
@@ -3014,6 +3215,12 @@ main#component-root
                               font-size: 13px
                               font-weight: 400
                               line-height: 19.11px
+                            span.budget-bar-row__count
+                              box-sizing: border-box
+                              color: rgb(99, 97, 91)
+                              font-size: 13px
+                              line-height: 19.11px
+                              white-space: nowrap
                           div.budget-bar-row__delta
                             display: flex
                             box-sizing: border-box
@@ -3066,16 +3273,33 @@ main#component-root
                           grid-template-columns: subgrid
                           grid-column-start: 1
                           grid-column-end: -1
-                          div.budget-bar-row__label
-                            box-sizing: border-box
+                          button.budget-bar-row__label.budget-bar-row__label--link
+                            display: block
                             min-width: auto
                             min-height: auto
+                            padding-top: 0px
+                            padding-right: 0px
+                            padding-bottom: 0px
+                            padding-left: 0px
+                            border-top-width: 0px
+                            border-right-width: 0px
+                            border-bottom-width: 0px
+                            border-left-width: 0px
+                            border-top-style: none
+                            border-right-style: none
+                            border-bottom-style: none
+                            border-left-style: none
+                            background-color: rgba(0, 0, 0, 0)
                             grid-column-start: 1
                             grid-row-start: 1
+                            appearance: none
+                            text-decoration-line: underline
+                            text-decoration-color: rgb(228, 224, 215)
                             font-size: 15px
                             line-height: 22.05px
                             overflow-wrap: anywhere
                             hyphens: auto
+                            cursor: pointer
                           div.budget-bar-row__track
                             position: relative
                             box-sizing: border-box
@@ -3176,16 +3400,33 @@ main#component-root
                           grid-template-columns: subgrid
                           grid-column-start: 1
                           grid-column-end: -1
-                          div.budget-bar-row__label
-                            box-sizing: border-box
+                          button.budget-bar-row__label.budget-bar-row__label--link
+                            display: block
                             min-width: auto
                             min-height: auto
+                            padding-top: 0px
+                            padding-right: 0px
+                            padding-bottom: 0px
+                            padding-left: 0px
+                            border-top-width: 0px
+                            border-right-width: 0px
+                            border-bottom-width: 0px
+                            border-left-width: 0px
+                            border-top-style: none
+                            border-right-style: none
+                            border-bottom-style: none
+                            border-left-style: none
+                            background-color: rgba(0, 0, 0, 0)
                             grid-column-start: 1
                             grid-row-start: 1
+                            appearance: none
+                            text-decoration-line: underline
+                            text-decoration-color: rgb(228, 224, 215)
                             font-size: 15px
                             line-height: 22.05px
                             overflow-wrap: anywhere
                             hyphens: auto
+                            cursor: pointer
                           div.budget-bar-row__track
                             position: relative
                             box-sizing: border-box
@@ -3234,6 +3475,12 @@ main#component-root
                               font-size: 13px
                               font-weight: 400
                               line-height: 19.11px
+                            span.budget-bar-row__count
+                              box-sizing: border-box
+                              color: rgb(99, 97, 91)
+                              font-size: 13px
+                              line-height: 19.11px
+                              white-space: nowrap
                           div.budget-bar-row__delta
                             display: flex
                             box-sizing: border-box
@@ -3286,16 +3533,33 @@ main#component-root
                           grid-template-columns: subgrid
                           grid-column-start: 1
                           grid-column-end: -1
-                          div.budget-bar-row__label
-                            box-sizing: border-box
+                          button.budget-bar-row__label.budget-bar-row__label--link
+                            display: block
                             min-width: auto
                             min-height: auto
+                            padding-top: 0px
+                            padding-right: 0px
+                            padding-bottom: 0px
+                            padding-left: 0px
+                            border-top-width: 0px
+                            border-right-width: 0px
+                            border-bottom-width: 0px
+                            border-left-width: 0px
+                            border-top-style: none
+                            border-right-style: none
+                            border-bottom-style: none
+                            border-left-style: none
+                            background-color: rgba(0, 0, 0, 0)
                             grid-column-start: 1
                             grid-row-start: 1
+                            appearance: none
+                            text-decoration-line: underline
+                            text-decoration-color: rgb(228, 224, 215)
                             font-size: 15px
                             line-height: 22.05px
                             overflow-wrap: anywhere
                             hyphens: auto
+                            cursor: pointer
                           div.budget-bar-row__track
                             position: relative
                             box-sizing: border-box
@@ -3354,6 +3618,12 @@ main#component-root
                               font-size: 13px
                               font-weight: 400
                               line-height: 19.11px
+                            span.budget-bar-row__count
+                              box-sizing: border-box
+                              color: rgb(99, 97, 91)
+                              font-size: 13px
+                              line-height: 19.11px
+                              white-space: nowrap
                           div.budget-bar-row__delta
                             display: flex
                             box-sizing: border-box
@@ -3428,16 +3698,33 @@ main#component-root
                           grid-template-columns: subgrid
                           grid-column-start: 1
                           grid-column-end: -1
-                          div.budget-bar-row__label
-                            box-sizing: border-box
+                          button.budget-bar-row__label.budget-bar-row__label--link
+                            display: block
                             min-width: auto
                             min-height: auto
+                            padding-top: 0px
+                            padding-right: 0px
+                            padding-bottom: 0px
+                            padding-left: 0px
+                            border-top-width: 0px
+                            border-right-width: 0px
+                            border-bottom-width: 0px
+                            border-left-width: 0px
+                            border-top-style: none
+                            border-right-style: none
+                            border-bottom-style: none
+                            border-left-style: none
+                            background-color: rgba(0, 0, 0, 0)
                             grid-column-start: 1
                             grid-row-start: 1
+                            appearance: none
+                            text-decoration-line: underline
+                            text-decoration-color: rgb(228, 224, 215)
                             font-size: 15px
                             line-height: 22.05px
                             overflow-wrap: anywhere
                             hyphens: auto
+                            cursor: pointer
                           div.budget-bar-row__track
                             position: relative
                             box-sizing: border-box
@@ -3575,16 +3862,33 @@ main#component-root
                           grid-template-columns: subgrid
                           grid-column-start: 1
                           grid-column-end: -1
-                          div.budget-bar-row__label
-                            box-sizing: border-box
+                          button.budget-bar-row__label.budget-bar-row__label--link
+                            display: block
                             min-width: auto
                             min-height: auto
+                            padding-top: 0px
+                            padding-right: 0px
+                            padding-bottom: 0px
+                            padding-left: 0px
+                            border-top-width: 0px
+                            border-right-width: 0px
+                            border-bottom-width: 0px
+                            border-left-width: 0px
+                            border-top-style: none
+                            border-right-style: none
+                            border-bottom-style: none
+                            border-left-style: none
+                            background-color: rgba(0, 0, 0, 0)
                             grid-column-start: 1
                             grid-row-start: 1
+                            appearance: none
+                            text-decoration-line: underline
+                            text-decoration-color: rgb(228, 224, 215)
                             font-size: 15px
                             line-height: 22.05px
                             overflow-wrap: anywhere
                             hyphens: auto
+                            cursor: pointer
                           div.budget-bar-row__track
                             position: relative
                             box-sizing: border-box
@@ -3678,16 +3982,33 @@ main#component-root
                           grid-template-columns: subgrid
                           grid-column-start: 1
                           grid-column-end: -1
-                          div.budget-bar-row__label
-                            box-sizing: border-box
+                          button.budget-bar-row__label.budget-bar-row__label--link
+                            display: block
                             min-width: auto
                             min-height: auto
+                            padding-top: 0px
+                            padding-right: 0px
+                            padding-bottom: 0px
+                            padding-left: 0px
+                            border-top-width: 0px
+                            border-right-width: 0px
+                            border-bottom-width: 0px
+                            border-left-width: 0px
+                            border-top-style: none
+                            border-right-style: none
+                            border-bottom-style: none
+                            border-left-style: none
+                            background-color: rgba(0, 0, 0, 0)
                             grid-column-start: 1
                             grid-row-start: 1
+                            appearance: none
+                            text-decoration-line: underline
+                            text-decoration-color: rgb(228, 224, 215)
                             font-size: 15px
                             line-height: 22.05px
                             overflow-wrap: anywhere
                             hyphens: auto
+                            cursor: pointer
                           div.budget-bar-row__track
                             position: relative
                             box-sizing: border-box

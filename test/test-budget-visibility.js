@@ -135,6 +135,20 @@ test('maskBudgetEntry: Betrag bleibt, Zweck geht - inklusive Verknuepfungen', ()
   assert(!JSON.stringify(masked).includes('Overwatch'), 'kein Rest des Titels irgendwo');
 });
 
+test('maskBudgetEntry: Haendler, Verwendungszweck und Regel einer Bank-Buchung gehen mit', () => {
+  const row = {
+    id: 2, title: 'REWE Markt GmbH', amount: -50, date: '2026-11-03', account_id: 3, category: 'food',
+    visibility: 'shared_amount', owner_id: 5, origin: 'bank', bank_booking_date: '2026-11-03',
+    merchant: 'REWE Markt GmbH', remittance: 'Kartenzahlung', rule_id: 4, category_manual: 0,
+    bank_match_prev: '{"txn":{"merchant":"REWE Markt GmbH"}}',
+  };
+  const masked = maskBudgetEntry(row, 9, 'personal');
+  assert(masked.merchant === null && masked.remittance === null && masked.rule_id === null, 'merchant/remittance/rule_id geleert');
+  assert(!('bank_match_prev' in masked), 'der Zustand vor dem Abgleich faellt weg');
+  assert(masked.amount === -50 && masked.date === '2026-11-03' && masked.origin === 'bank', 'Betrag, Datum, Herkunft bleiben');
+  assert(!JSON.stringify(masked).includes('REWE') && !JSON.stringify(masked).includes('Kartenzahlung'), 'kein Rest des Zwecks');
+});
+
 test('maskBudgetEntry: Owner und shared-Modus sehen den Eintrag unveraendert', () => {
   const row = { title: 'Skin', category: 'leisure', visibility: 'shared_amount', owner_id: 5 };
   assert(maskBudgetEntry(row, 5, 'personal') === row, 'Owner sieht sein eigenes voll');

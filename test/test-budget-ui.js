@@ -1223,6 +1223,7 @@ test('Filterzustand überlebt den Modulwechsel nicht', () => {
   const dirty = {
     accountFilterId: 7, accountFilterFrom: 'accounts', responsibleFilterId: 3, responsibleFilterCachedName: 'Clara',
     loanFilterId: 9, loanStatusFilter: 'paid', accountsShowArchived: true, categoryFilter: 'housing',
+    merchantFilter: 'REWE', originFilter: 'bank',
     subcategoryFilter: { category: 'housing', key: 'rent_mortgage' }
   };
   const target = { ...dirty, activeTab: 'loans', month: '2026-03', groupByResponsible: true };
@@ -1230,7 +1231,7 @@ test('Filterzustand überlebt den Modulwechsel nicht', () => {
   assert.deepEqual(target, {
     accountFilterId: null, accountFilterFrom: null, responsibleFilterId: null, responsibleFilterCachedName: '',
     loanFilterId: null, loanStatusFilter: 'active', accountsShowArchived: false,
-    categoryFilter: null, subcategoryFilter: null,
+    categoryFilter: null, subcategoryFilter: null, merchantFilter: null, originFilter: null,
     // Bleibt bewusst: der Reiter, der Monat (render setzt ihn selbst) und die
     // Gruppierung, die eine gespeicherte Anzeige-Einstellung ist.
     activeTab: 'loans', month: '2026-03', groupByResponsible: true,
@@ -3165,7 +3166,7 @@ test('#1668: jeder Grund der Budget-Routen ist eingeordnet, jedes Feld gibt es, 
 
   // Keine Absage der Schreibrouten geht am Grund vorbei. Uebrig bleiben die
   // Lesewege (month, q, range, anchor) - die fragt kein Dialog.
-  for (const [file, allowed] of [['entries.js', 3], ['accounts.js', 0], ['categories.js', 0], ['loans.js', 0]]) {
+  for (const [file, allowed] of [['entries.js', 4], ['accounts.js', 0], ['categories.js', 0], ['loans.js', 0]]) {
     const src = read(`../server/routes/budget/${file}`);
     const bare = [...src.matchAll(/status\((400|409)\)\.json\(\{(?:(?!\}\);)[\s\S])*?\}\)/g)].filter((m) => !/reason:/.test(m[0]));
     assert.equal(bare.length, allowed, `${file}: ${bare.map((m) => m[0].slice(0, 70)).join(' | ')}`);
@@ -3185,6 +3186,7 @@ test('#1668: jeder Grund der Budget-Routen ist eingeordnet, jedes Feld gibt es, 
     ['budget.accountNotFound', false], ['budget.saveFailed', false], ['budget.loanAlreadyPaid', false],
     ['budget.loanInstallmentAlreadyPaid', false], ['budget.amountExceedsLoanRemaining', false],
     ['budget.responsibleNotMember', false], ['budget.seriesStartTooEarly', false],
+    ['budget.bank.errorConnectedDelete', false],
   ]);
   const keys = new Set(['common.errorOccurred', ...NEW.keys()]);
   for (const list of [budgetUi.BUDGET_REFUSALS, budgetUi.LOAN_REFUSALS]) {

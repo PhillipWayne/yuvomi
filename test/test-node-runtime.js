@@ -149,6 +149,9 @@ function runProgram(args, { napi, dbPath, preloads = [] }) {
     ...process.env,
     DB_PATH: dbPath,
     SESSION_SECRET: 'test-node-runtime-secret-min-32-chars-long',
+    // Wie SESSION_SECRET: fehlt er, erzeugt der Secret-Handschlag ihn neben
+    // DB_PATH und meldet das auf stdout (TE-009).
+    BANK_SECRETS_KEY: '0'.repeat(64),
     SESSION_SECURE: 'false',
     PORT: '0',
     BIND_ADDRESS: '127.0.0.1',

@@ -15,7 +15,7 @@ import { renderAvatarStack } from '/components/user-multi-select.ts';
 import { compareMembers, memberRanks, memberRankOf } from '/utils/member-order.ts';
 import { state, budgetMod, budgetHooks } from '../state.ts';
 import { readOnly } from '../read-only.ts';
-import { categoryLabel, subcategoryLabel } from '../categories.ts';
+import { categoryLabel, subcategoryLabel, merchantLabel, originLabel, NO_MERCHANT, MASKED_MERCHANT } from '../categories.ts';
 import { viewCurrency, accountName } from '../accounts.ts';
 import { formatAmount, isForecastMonth } from '../format.ts';
 import { responsibleFilterLabel } from '../responsible.ts';
@@ -59,6 +59,8 @@ export function ledgerStatusText() {
   const hasFilter = state.accountFilterId != null
     || state.categoryFilter != null
     || state.subcategoryFilter != null
+    || state.merchantFilter != null
+    || state.originFilter != null
     || state.responsibleFilterId != null;
   if (!hasFilter) return '';
 
@@ -149,8 +151,25 @@ export function visibleEntries({ ignoreSubcategory = false }: { ignoreSubcategor
         && !entry.details_hidden
         && (entry.subcategory ?? '') === filter.key);
 
-    return matchesResponsible && matchesCategory && matchesSubcategory;
+    return matchesResponsible && matchesCategory && matchesSubcategory && matchesBankFilters(entry);
   });
+}
+
+/**
+ * Der Haendler einer Zeile, wie der Server ihn auswertet (budgetMerchantExpr):
+ * fremde Nur-Betrag-Buchungen laufen unter `__private__`, Buchungen ohne
+ * Haendler unter `__none__`. So trifft der Filter genau, was die Statistik zaehlt.
+ */
+function entryMerchant(entry: BudgetEntry): string {
+  if (entry.details_hidden) return MASKED_MERCHANT;
+  return entry.merchant ? String(entry.merchant) : NO_MERCHANT;
+}
+
+/** Haendler- und Herkunftsfilter (B14, FA-013, FA-018) auf die geladenen Zeilen. */
+function matchesBankFilters(entry: BudgetEntry): boolean {
+  if (state.merchantFilter != null && entryMerchant(entry) !== state.merchantFilter) return false;
+  if (state.originFilter != null && (entry.origin === 'bank' ? 'bank' : 'manual') !== state.originFilter) return false;
+  return true;
 }
 
 export function renderEntries(): Markup {
@@ -189,6 +208,12 @@ export function renderEntries(): Markup {
     const activeFilters = [];
     if (state.categoryFilter) {
       activeFilters.push(categoryFilterLabel());
+    }
+    if (state.merchantFilter != null) {
+      activeFilters.push(merchantLabel(state.merchantFilter));
+    }
+    if (state.originFilter != null) {
+      activeFilters.push(originLabel(state.originFilter));
     }
     if (state.responsibleFilterId != null) {
       activeFilters.push(responsibleFilterLabel(state) || t('budget.responsibleLabel'));

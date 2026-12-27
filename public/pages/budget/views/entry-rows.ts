@@ -135,6 +135,18 @@ export function entryRows(list: BudgetEntry[], { fullDate = false, rowClass = ''
       ? html` <span class="budget-recur-mark" role="img" aria-label="${t('budget.receiptsAttachedLabel', { count: receiptCount })}"><i data-lucide="paperclip" class="icon-sm" aria-hidden="true"></i></span>`
       : nothing;
 
+    /* BANK-KENNZEICHEN (B14, FA-017, FA-018). Eine uebernommene Buchung traegt das
+     * Bank-Symbol, eine mit einem Bankumsatz abgeglichene zusaetzlich die Kette:
+     * beide als Symbol mit Namen neben dem Datum, wie Serie und Beleg - ein
+     * Wort mehr in der Metazeile brach sie mobil um. Die Zeichen stehen auch an
+     * einer Nur-Betrag-Zeile: sie verraten nichts ueber den Zweck. */
+    const bankMark = e.origin === 'bank'
+      ? html` <span class="budget-recur-mark" data-bank-mark="origin" role="img" aria-label="${t('budget.bank.originBadge')}" title="${t('budget.bank.originBadge')}"><i data-lucide="landmark" class="icon-sm" aria-hidden="true"></i></span>`
+      : nothing;
+    const matchedMark = e.bank_matched
+      ? html` <span class="budget-recur-mark" data-bank-mark="matched" role="img" aria-label="${t('budget.bank.matchedBadge')}" title="${t('budget.bank.matchedBadge')}"><i data-lucide="link-2" class="icon-sm" aria-hidden="true"></i></span>`
+      : nothing;
+
     // Erwartete Buchung (#637): sichtbar, aber erkennbar noch nicht passiert -
     // sie zaehlt in keiner Summe mit, und das muss die Zeile sagen, sonst wirkt
     // die Monatsuebersicht falsch.
@@ -225,7 +237,7 @@ export function entryRows(list: BudgetEntry[], { fullDate = false, rowClass = ''
                Ein geschuetztes Leerzeichen hilft nicht: Chrome bricht vor
                jedem atomaren Inline-Element. Neben dem kurzen Datum steht es
                immer in der ersten Zeile und sagt, wann und wie oft. */ nothing}
-          <div class="list-row__meta budget-entry__meta">${date}${upcomingMark}${recurTag}${receiptMark}${categoryMetaText}${isTransfer ? transferRoute : acctMeta}${responsibleMark}</div>
+          <div class="list-row__meta budget-entry__meta">${date}${upcomingMark}${recurTag}${bankMark}${matchedMark}${receiptMark}${categoryMetaText}${isTransfer ? transferRoute : acctMeta}${responsibleMark}</div>
         </div>
         <div class="budget-entry__amount ${amtClass}">${amountText}</div>
         <div class="list-row__actions">${rowActions}

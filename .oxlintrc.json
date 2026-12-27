@@ -936,7 +936,9 @@
     },
     {
       "files": [
-        "server/routes/budget/helpers.js"
+        "server/routes/budget/helpers.js",
+        "server/services/budget-plan-progress.ts",
+        "server/services/budget-limits.ts"
       ],
       "rules": {
         "yv/booked-only": [

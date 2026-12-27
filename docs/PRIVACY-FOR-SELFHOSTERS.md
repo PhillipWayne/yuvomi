@@ -41,6 +41,7 @@
    - 2.18 [Immich-Bildschirmschoner](#218-immich-bildschirmschoner)
    - 2.19 [Abfall-Modul: ICS-URL-Quellen](#219-abfall-modul-ics-url-quellen)
    - 2.20 [Gravatar (Profilbild-Import)](#220-gravatar-profilbild-import)
+   - 2.21 [Bankverbindung (Enable Banking, optional)](#221-bankverbindung-enable-banking-optional)
 3. [Logging und Speicherbegrenzung](#3-logging-und-speicherbegrenzung-art-5-abs-1-lit-e-dsgvo)
 4. [Haushaltsausnahme](#4-haushaltsausnahme-art-2-abs-2-lit-c-dsgvo)
 5. [Verarbeitungsverzeichnis-Vorlage (Art. 30 DSGVO)](#5-verarbeitungsverzeichnis-vorlage-art-30-dsgvo)
@@ -107,6 +108,7 @@ Betreiber daraus resultieren.
 | Immich-Bildschirmschoner | `server/routes/screensaver.js` | nur wenn `IMMICH_URL` und `IMMICH_API_KEY` gesetzt oder unter Einstellungen → Haushalt → Fotos und Wetter → Immich eingetragen sind | i. d. R. selbst gehostet | i. d. R. nein (siehe 2.18) |
 | Abfall-Modul: ICS-URL-Quellen | `server/services/waste-url-source.js` | nur wenn im Abfall-Modul eine ICS-URL als Quelle abonniert wird | abhängig vom Feed-Anbieter | nein (siehe 2.19) |
 | Gravatar (Profilbild-Import) | `server/services/gravatar.js` | nein; ab Werk aus. Nur wenn `GRAVATAR_BASE_URL` gesetzt ist UND ein Haushaltsmitglied unter Einstellungen → Konto → „Gravatar verwenden" klickt | USA (Automattic) bzw. der gewählte Spiegel; DPF-Status prüfen | nein (siehe 2.20) |
+| Bankverbindung (Enable Banking) | `server/services/bank/providers/enablebanking.ts` | nein; nur wenn ein Administrator den Zugang des Haushalts hinterlegt hat und ein Mitglied verbindet, abruft, erneuert oder trennt | Enable Banking Oy, Finnland (EWR); Sparkasse als Kontoführer in Deutschland | Anbieter-Bedingungen prüfen; für den privaten Betrieb i. d. R. kein AVV (siehe 2.21) |
 
 ### 2.1 Open-Meteo (Wetter-Standard)
 
@@ -666,6 +668,111 @@ Konfiguration so, dass du auf einen EU-Provider umstellen könntest.
   einzelner Abruf, den das Mitglied selbst auslöst); DPF-Status prüfen und
   in der Datenschutzerklärung transparent nennen.
 
+### 2.21 Bankverbindung (Enable Banking, optional)
+
+- **Code-Stellen:** `server/services/bank/` (der Adapter
+  `providers/enablebanking.ts` ist die einzige Datei, die den Dienst kennt),
+  Routen `server/routes/budget/bank.js`, `bank-rules.js` und `limits.js`.
+  Anleitung für Haushalte: [bankverbindung.md](bankverbindung.md); Betrieb:
+  [installation.md](installation.md#bank-connection-sparkasse-via-enable-banking-optional).
+- **Ab Werk aus.** Ohne einen vom Administrator hinterlegten Zugang kontaktiert
+  Yuvomi den Dienst nie. Es gibt keinen Hintergrundabruf und keinen Zeitplan:
+  der Dienst wird nur angefragt, wenn ein Administrator den Zugang speichert
+  oder entfernt und wenn ein Mitglied eigene Konten verbindet, Umsätze abruft,
+  die Freigabe erneuert oder ein Konto trennt. Ist der Dienst nicht erreichbar,
+  bleibt alles andere in Yuvomi nutzbar.
+- **Endpunkt:** `https://api.enablebanking.com` (Port 443, Zertifikatsprüfung
+  immer an; die Adresse ist über `ENABLEBANKING_API_URL` nur für Testumgebungen
+  änderbar und muss `https://` sein, `http://` nur auf Loopback). Der Betreiber
+  des Servers muss ausgehendes HTTPS zu diesem Host erlauben.
+- **Was wird übertragen:** der vom Haushalt hinterlegte Zugang (Anwendungs-ID
+  und ein damit signiertes Token, der private Schlüssel selbst verlässt Yuvomi
+  nicht), das gewählte Institut, die Rücksprungadresse (`BASE_URL`) samt einem
+  Zufallswert für den Vorgang und die gewünschte Gültigkeit der Freigabe, danach
+  die Kennungen von Freigabe und Konto sowie bei einem Abruf der Zeitraum. In der
+  Gegenrichtung kommen Kontoliste, Salden und gebuchte Umsätze (Betrag, Datum,
+  Gegenpartei, Verwendungszweck) herein. Nicht übertragen werden Name,
+  E-Mail-Adresse oder Benutzerkennung der Haushaltsmitglieder, IP-Adresse und
+  User-Agent des Browsers; zum Dienst fließt technisch nur die IP deines
+  Yuvomi-Servers. Die Anmeldung bei der Sparkasse geschieht ausschließlich bei
+  Sparkasse und Dienst, Yuvomi sieht weder Kennung noch PIN oder TAN. Es werden
+  keine Logos oder anderen Inhalte von fremden Servern in den Browser geladen,
+  und es gibt keine Telemetrie.
+- **Was wird gespeichert (in der Datenbank deines Servers):**
+  - *Haushaltszugang:* Anwendungs-ID und privater Schlüssel, verschlüsselt
+    (AES-256-GCM) mit `BANK_SECRETS_KEY`; Wer hinterlegt hat und wann.
+  - *Freigabe je Mitglied:* Institut, Kennung der Freigabe (verschlüsselt),
+    Beginn und Ablauf der Freigabe.
+  - *Je verbundenem Konto:* Kontokennung beim Dienst (verschlüsselt), IBAN
+    (unverschlüsselt in der Datenbank wie alle Budgetwerte; in der Oberfläche
+    nur die letzten vier Stellen), ein Hash der IBAN, Saldo der Bank mit
+    Zeitpunkt, Zeitpunkt des letzten Abrufs, Zahl der übernommenen Umsätze.
+  - *Je übernommenem Umsatz:* eine Buchung im Budget (Betrag, Buchungsdatum,
+    Händler, Verwendungszweck, Kategorie) und ein Eintrag im Register der schon
+    übernommenen Umsätze (nur ein Hash, Konto, Buchung, Datum). Dazu bei einem
+    Abgleich der Zustand der Buchung vor dem Abgleich; er verlässt den Server
+    nie.
+  - *Je Person:* Regeln für Kategorien, persönliche Monatsgrenzen und
+    ausgeblendete Hinweise.
+  - Laufende Abrufe liegen nur im Arbeitsspeicher und sind nach einem Neustart
+    weg. Ein nicht abgeschlossener Verbindungsvorgang wird nach 15 Minuten
+    entfernt.
+- **Aufbewahrung:** Übernommene Buchungen sind Budgetdaten und bleiben, bis sie
+  im Budget gelöscht werden. Die Freigabe gilt höchstens etwa 180 Tage, danach
+  ruft Yuvomi nichts mehr ab, bis das Mitglied sie erneuert. Der Dienst hält
+  seinerseits Daten nach seinen eigenen Bedingungen vor, darauf hat Yuvomi
+  keinen Einfluss.
+- **Trennen und Löschen:**
+  - *Ein Konto trennen:* Kontokennung, IBAN und Saldo dieses Kontos werden sofort
+    gelöscht. Die Freigabe beim Dienst wird mit dem letzten Konto dieser Freigabe
+    widerrufen, weil der Dienst nur ganze Freigaben widerrufen kann. Übernommene
+    Buchungen und das Register bleiben, damit ein erneutes Verbinden nichts
+    doppelt bucht. Sollen auch sie verschwinden, löscht man die Buchungen und
+    das Budget-Konto im Budget.
+  - *Freigabe erneuern:* Die abgelöste Freigabe wird beim Dienst widerrufen.
+  - *Zugang des Haushalts entfernen:* alle Verbindungen werden getrennt und alle
+    Freigaben widerrufen; Zugang, Freigaben und verbundene Konten werden
+    gelöscht.
+  - *Ein Mitglied entfernen:* Seine Freigaben werden widerrufen.
+  - Der Widerruf beim Dienst ist ein bestmöglicher Versuch: ist der Dienst gerade
+    nicht erreichbar, ist die Verbindung in Yuvomi trotzdem gelöscht, und die
+    Freigabe läuft beim Dienst mit ihrem Ablauf aus. Ob sich die Freigabe
+    zusätzlich bei der Sparkasse selbst widerrufen lässt, richtet sich nach deren
+    Angebot.
+- **Sicherung:** Die Bankdaten sind Teil jeder Datensicherung der Datenbank,
+  `BANK_SECRETS_KEY` nicht. Eine Sicherung allein enthält daher keinen
+  nutzbaren Zugang und keine nutzbare Freigabe; nach einer Wiederherstellung auf
+  einem anderen Rechner ohne den Schlüssel trägt der Administrator den Zugang
+  neu ein und jedes Mitglied erneuert seine Freigabe. Buchungen, Regeln und
+  Grenzen bleiben vollständig. Bewahre den Schlüssel getrennt von der Sicherung
+  auf.
+- **Protokolle:** Yuvomi schreibt nur Kennungen, Anzahlen, Dauer, den Grund eines
+  Fehlers und den HTTP-Status. Keine Beträge, Händler, Verwendungszwecke,
+  vollständigen IBAN und keine Geheimnisse. Sie unterliegen den Fristen aus
+  Abschnitt 3.
+- **Sichtbarkeit im Haushalt:** Ein Konto ist „geteilt“ oder „privat“ (privat nur
+  bei getrennten Budgets). Bei einem privaten Konto sehen andere Mitglieder,
+  auch Administratoren, nur Datum, Betrag und Konto, nie Händler, Verwendungszweck
+  oder Kategorie. Der Eigentümer eines Kontos ist die Person, die es verbunden
+  hat; nur sie kann abrufen, erneuern, trennen und die Sichtbarkeit ändern.
+  Verarbeitest du Daten mehrerer Personen, gehört das in dein Verzeichnis und in
+  deine Information der Betroffenen (Abschnitt 1).
+- **Drittland/AVV:** Enable Banking Oy hat seinen Sitz in Finnland (EWR) und ist
+  als Kontoinformationsdienst zugelassen; der Dienst ist gegenüber dem
+  Haushalt ein **eigenständig Verantwortlicher** für das, was er zur Vermittlung
+  verarbeitet, kein Auftragsverarbeiter von Yuvomi (Yuvomi hat keinen Betreiber,
+  der etwas im Auftrag verarbeitet). Die Rechtsgrundlage der Weitergabe ist die
+  ausdrückliche Freigabe der Kontoinhaberin oder des Kontoinhabers bei der
+  Sparkasse. Ob für deine Konstellation ein Vertrag mit dem Dienst nötig ist
+  (etwa wenn die Instanz nicht rein privat betrieben wird), richtet sich nach
+  dessen Bedingungen und deinem Einsatz, prüfe es selbst. Gehören Konten
+  Personen außerhalb deines Haushalts, brauchst du ihre Einwilligung
+  (Art. 6 Abs. 1 lit. a). Ein Drittlandtransfer geht von Yuvomi aus nicht
+  hinaus; ob der Dienst selbst Unterauftragnehmer außerhalb des EWR einsetzt,
+  steht in dessen Datenschutzhinweisen.
+- **Abschalten:** Den Zugang unter Einstellungen → Haushalt → Bankverbindung
+  entfernen. Danach geht nichts mehr zum Dienst.
+
 ---
 
 ## 3. Logging und Speicherbegrenzung (Art. 5 Abs. 1 lit. e DSGVO)
@@ -788,6 +895,7 @@ konkrete Konfiguration ein und ergänze um eigene Verarbeitungen.
 | 8 | MCP-/KI-Anbindung (falls genutzt) | Zugriff eines angebundenen KI-/Agent-Clients auf Instanzdaten | Art. 6 Abs. 1 lit. a/f; bei Art.-9-Daten zusätzlich Art. 9 Abs. 2 lit. a | Nutzer und in den Daten genannte Personen | je nach Token-Scope: Aufgaben, Termine, Einkauf, ggf. health/housekeeping | lokaler Client: keiner · Cloud: <<Anbieter>> | lokaler Client: nein · Cloud: <<je nach Anbieter>> | bis Token-Widerruf | Token-Scoping (Least Privilege), TLS; bei Cloud: AVV, DPF/SCCs+TIA |
 | 9 | Benachrichtigungen (Web Push / Kanäle / SMTP, falls genutzt) | Zustellung von Erinnerungen und Hinweisen | Art. 6 Abs. 1 lit. a/b; bei Medikamenten-Erinnerungen Art. 9 Abs. 2 lit. a | Nutzer der Instanz | Erinnerungsinhalte (ggf. Medikamentenname), Geräte-Endpoints, E-Mail-Adressen | Push-Dienst des Browsers (Inhalte verschlüsselt) · <<Gotify/ntfy-Ziel>> · <<SMTP-Provider>> | Push: USA möglich · sonst <<je nach Ziel>> | bis Abbestellung/Geräte-Abmeldung | RFC-8291-Verschlüsselung (Push), TLS, Selbsthosting der Kanäle |
 | 10 | Gravatar-Profilbild (nur wenn `GRAVATAR_BASE_URL` gesetzt ist und ein Haushaltsmitglied es nutzt; ab Werk aus) | Einmalige Übernahme des Profilbilds von gravatar.com oder dem gewählten Spiegel | Art. 6 Abs. 1 lit. a | Nutzer der Instanz | SHA-256-Hash der E-Mail-Adresse, Server-IP | Automattic Inc. (gravatar.com) bzw. der vom Betreiber gewählte Spiegel | USA; DPF-Status prüfen | Hash: sofort nach Anfrage; Bild: bis Entfernen oder Ersetzen durch den Nutzer | TLS, SSRF-Schutz, Größen- und Typprüfung, kein Hintergrundabruf, nur Haushaltsmitglieder, `GRAVATAR_BASE_URL` ungesetzt oder leer = aus (Standard) |
+| 11 | Bankverbindung (nur wenn ein Administrator den Zugang hinterlegt hat und Mitglieder Konten verbinden; ab Werk aus) | Übernahme von Umsätzen von Sparkassen-Konten in das Budget, Auswertung nach Kategorie und Händler | Art. 6 Abs. 1 lit. a (Freigabe durch die Kontoinhaberin oder den Kontoinhaber); bei Konten Dritter deren Einwilligung | Mitglieder des Haushalts, Gegenparteien der Umsätze | Kontokennung, IBAN, Saldo, Umsätze (Betrag, Datum, Gegenpartei, Verwendungszweck), Regeln, persönliche Grenzen | Enable Banking Oy (Vermittlungsdienst); Sparkasse als Kontoführer | Finnland (EWR); Unterauftragnehmer des Dienstes prüfen | Buchungen bis Löschung im Budget; Konto-Daten beim Trennen sofort; Freigabe höchstens ca. 180 Tage | Verschlüsselung der Zugangs- und Freigabekennungen mit `BANK_SECRETS_KEY` (nicht in der Sicherung), nur HTTPS, Sichtbarkeit je Konto serverseitig, Abruf nur auf Knopfdruck, Protokolle ohne Umsatzdaten |
 
 ### 5.3 Auftragsverarbeiter (Art. 28)
 
@@ -799,6 +907,7 @@ konkrete Konfiguration ein und ergänze um eigene Verarbeitungen.
 | <<WebDAV-Provider>> | Backup- und/oder Dokument-Storage | <<Datum>> | <<je nach Anbieter>> | <<AVV; Verschlüsselung für Backups; Zugriffsbeschränkung>> |
 | <<Google Ireland/Google LLC>> | Google-Drive-Dokumentspeicher (falls aktiv) | <<Datum>> | EU/USA | <<Google-DPA; DPF-Status; ggf. SCCs/TIA; drive.file>> |
 | <<Microsoft Corp.>> | Outlook-Kalender-Push (falls aktiv) | **entfällt — kein AVV für private Konten** | USA | <<DPF-Status; Microsoft-Servicevertrag statt AVV; außerhalb der Haushaltsausnahme CalDAV-Ziel bevorzugen — siehe 2.16>> |
+| Enable Banking Oy (falls die Bankverbindung aktiv ist) | Kontoinformationsdienst (Vermittlung zur Sparkasse) | **entfällt in der Regel: eigenständig Verantwortlicher, siehe 2.21** | FI (EWR) | <<Bedingungen des Dienstes prüfen; Einwilligung der Kontoinhaber>> |
 
 ---
 

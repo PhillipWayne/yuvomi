@@ -37,7 +37,7 @@ function month(/** @type {string} */ ym, /** @type {Record<number, [number, numb
 }
 
 /** Eine Auswertung, wie der Server sie liefert: Summen aus Reihe und Kategorien. */
-function statsOf(/** @type {{ range?: string, from: string, to: string, series: any[], byCategory: any[], comparison?: any, plans?: any }} */ d) {
+function statsOf(/** @type {{ range?: string, from: string, to: string, series: any[], byCategory: any[], comparison?: any, plans?: any, byMerchant?: any[] }} */ d) {
   const totals = {
     income: d.series.reduce((sum, p) => sum + p.income, 0),
     expenses: d.series.reduce((sum, p) => sum + p.expenses, 0),
@@ -696,4 +696,124 @@ test('Der Planbalken traegt die Farbe seiner Kategorie wie die Uebersicht, der Z
     assert.deepEqual([icons('housing'), icons('food')], [['circle-alert'], []], 'der ueberschrittene Plan traegt ein Zeichen');
     assert.match(text($(page, '.budget-plan-row[data-category="housing"] .budget-plan-row__foot')), /budget\.planOverBy/);
   });
+});
+
+// --------------------------------------------------------
+// Haendler, Summe und Anzahl, Drilldown (B14, FA-007, FA-013, FA-018)
+// --------------------------------------------------------
+
+/** Oktober mit Haendlern: zwei Haendler, ein Sammelposten ohne Haendler, einer fuer fremde Nur-Betrag-Buchungen. */
+const MIT_HAENDLERN = statsOf({
+  from: '2026-10-01', to: '2026-10-31',
+  series: month('2026-10', { 1: [2400, 0], 3: [0, -300], 10: [0, -100] }),
+  byCategory: [
+    { category: 'food', income: 0, expenses: -250, total: -250, count: 3 },
+    { category: '__unassigned__', income: 0, expenses: -60, total: -60, count: 1 },
+    { category: '__private__', income: 0, expenses: -90, total: -90, count: 2 },
+    { category: 'Erwerbseinkommen', income: 2400, expenses: 0, total: 2400, count: 1 },
+  ],
+  byMerchant: [
+    { merchant: 'REWE', expenses: -150, count: 2 },
+    { merchant: '__private__', expenses: -90, count: 2 },
+    { merchant: '__none__', expenses: -100, count: 2 },
+    { merchant: 'Bäckerei Kohl', expenses: -60, count: 1 },
+  ],
+});
+
+/** Die Antwort der Buchungsliste auf den Drilldown: auch, was die Statistik nicht zaehlt. */
+const DRILL = [
+  entryRow({ id: 1, title: 'Wocheneinkauf', amount: -100, date: '2026-10-03', merchant: 'REWE', origin: 'bank' }),
+  entryRow({ id: 2, title: 'Nachkauf', amount: -50, date: '2026-10-09', merchant: 'REWE', origin: 'bank' }),
+  entryRow({ id: 3, title: 'Gutschrift', amount: 20, date: '2026-10-10', merchant: 'REWE' }),
+  entryRow({ id: 4, title: 'Erwartet', amount: -30, date: '2026-10-12', merchant: 'REWE', is_pending: 1 }),
+  entryRow({ id: 5, title: 'Umbuchung', amount: -40, date: '2026-10-13', merchant: 'REWE', transfer_entry_id: 9 }),
+];
+
+const withMerchants = (/** @type {(page: Page) => Promise<void>} */ fn, /** @type {Record<string, any>} */ options = {}) =>
+  withStats({ '2026-10': MIT_HAENDLERN }, fn, {
+    ...options,
+    answers: { '/budget': () => ({ data: structuredClone(DRILL) }), ...options.answers },
+  });
+
+/** Die letzte Anfrage an die Buchungsliste mit from/to. */
+const lastDrill = (/** @type {Page} */ page) => new URL(page.asked.filter((p) => p.startsWith('/budget?from=')).at(-1) ?? '/budget?', 'http://x').searchParams;
+
+test('Kategorie/Haendler: ein Umschalter, Kategorie zuerst; ohne Haendler in der Antwort gibt es ihn nicht', async () => {
+  await withMerchants(async (page) => {
+    const toggle = $$(page, '[data-stats-by]');
+    assert.deepEqual(toggle.map((b) => b.getAttribute('data-stats-by')), ['category', 'merchant']);
+    assert.deepEqual(toggle.map((b) => b.getAttribute('aria-pressed')), ['true', 'false'], 'der Zustand steht im Attribut, nicht in der Farbe');
+    assert.equal(toggle[0].closest('[role="group"]')?.getAttribute('aria-label'), 'budget.bank.statsViewLabel');
+  });
+  await withStats(MONATE, async (page) => {
+    assert.equal($$(page, '[data-stats-by]').length, 0, 'eine Antwort ohne byMerchant bekommt keinen Umschalter');
+  });
+});
+
+test('Kategorie-Ansicht: Summe und Anzahl je Zeile, uebersetzte Sammelposten __unassigned__ und __private__', async () => {
+  await withMerchants(async (page) => {
+    const rows = $$(page, '.budget-chart-block--expenses .budget-bar-row');
+    const label = (/** @type {FakeEl} */ r) => text(r.querySelector('.budget-bar-row__label'));
+    const labels = rows.map(label);
+    assert.ok(labels.includes('budget.bank.unassigned'), `Nicht zugeordnet steht uebersetzt da: ${labels.join(' | ')}`);
+    assert.ok(labels.includes('budget.maskedCategory'), 'fremde Nur-Betrag-Buchungen stehen nur unter dem Sammelposten');
+    assert.ok(!labels.some((l) => l.includes('__')), 'kein Rohschluessel in der Oberflaeche');
+    const unassigned = rows.find((r) => label(r) === 'budget.bank.unassigned');
+    assert.match(text(unassigned?.querySelector('.budget-bar-row__amount')), /60,00 €.*budget\.bank\.statsCount\{"count":1\}/);
+    const income = $$(page, '.budget-chart-block--income .budget-bar-row')[0];
+    assert.match(text(income.querySelector('.budget-bar-row__amount')), /budget\.bank\.statsCount\{"count":1\}/);
+  });
+});
+
+test('Haendler-Ansicht: Namen, Betraege ohne Vorzeichen, Anzahl, uebersetzte Sammelposten, groesste Summe vorn', async () => {
+  await withMerchants(async (page) => {
+    await page.tap('[data-stats-by="merchant"]');
+    assert.deepEqual($$(page, '[data-stats-by]').map((b) => b.getAttribute('aria-pressed')), ['false', 'true']);
+    const rows = $$(page, '[data-merchant-row]');
+    assert.deepEqual(rows.map((r) => r.getAttribute('data-merchant-row')), ['REWE', '__none__', '__private__', 'Bäckerei Kohl'], 'die groesste Summe steht vorn');
+    assert.deepEqual(rows.map((r) => text(r.querySelector('.budget-bar-row__label'))), ['REWE', 'budget.bank.noMerchant', 'budget.maskedCategory', 'Bäckerei Kohl']);
+    assert.match(text(rows[0].querySelector('.budget-bar-row__amount')), /^150,00 €.*"count":2/);
+    assert.match(text($(page, '.budget-chart-block__total')), /400,00 €.*"count":7/, 'die Summe des Blocks nennt Betrag und Anzahl');
+    const scales = $$(page, '[data-merchant-row] .budget-bar-row__fill').map((f) => Number(/--bar-scale:([\d.]+)/.exec(String(f.getAttribute('style')))?.[1]));
+    assert.equal(Math.max(...scales), 1);
+  });
+});
+
+test('Klick auf einen Haendler oeffnet genau dessen Buchungen des Zeitraums (from/to und merchant)', async () => {
+  await withMerchants(async (page) => {
+    await page.tap('[data-stats-by="merchant"]');
+    await page.tap('[data-stats-merchant="REWE"]');
+    const q = lastDrill(page);
+    assert.deepEqual([q.get('from'), q.get('to'), q.get('merchant'), q.get('category')], ['2026-10-01', '2026-10-31', 'REWE', null]);
+    const panel = await page.dialog();
+    const ids = [...panel.querySelectorAll('.budget-entry[data-id]')].map((r) => r.getAttribute('data-id'));
+    assert.deepEqual(ids, ['1', '2'], 'nur Ausgaben, die die Statistik zaehlt: keine Gutschrift, keine erwartete Buchung, keine Umbuchung');
+    assert.equal(ids.length, MIT_HAENDLERN.byMerchant?.[0].count, 'die Zahl neben dem Haendler ist die Menge, die sich oeffnet');
+  });
+});
+
+test('Klick auf den Sammelposten und auf eine Kategorie fragt mit merchant=__private__ bzw. category', async () => {
+  await withMerchants(async (page) => {
+    await page.tap('[data-stats-by="merchant"]');
+    await page.tap('[data-stats-merchant="__private__"]');
+    assert.equal(lastDrill(page).get('merchant'), '__private__');
+    await page.tap('[data-stats-by="category"]');
+    await page.tap('[data-stats-category="__unassigned__"]');
+    const c = lastDrill(page);
+    assert.deepEqual([c.get('category'), c.get('merchant'), c.get('from'), c.get('to')], ['__unassigned__', null, '2026-10-01', '2026-10-31']);
+  });
+});
+
+test('Der Drilldown gibt den Scope mit; eine Nur-Betrag-Zeile zaehlt unter dem Sammelposten', async () => {
+  const { statsEntriesPath, countedEntries } = await import('../public/pages/budget/dialogs/stats-entries.ts');
+  const { state } = await import('../public/pages/budget/state.ts');
+  const before = { mode: state.budgetMode, scope: state.scope };
+  try {
+    Object.assign(state, { budgetMode: 'personal', scope: 'mine' });
+    assert.equal(statsEntriesPath({ from: '2026-10-01', to: '2026-10-31', merchant: 'REWE' }), '/budget?from=2026-10-01&to=2026-10-31&merchant=REWE&scope=mine');
+    Object.assign(state, { budgetMode: 'shared' });
+    assert.equal(statsEntriesPath({ from: '2026-10-01', to: '2026-10-31', category: '__private__' }), '/budget?from=2026-10-01&to=2026-10-31&category=__private__');
+  } finally { Object.assign(state, { budgetMode: before.mode, scope: before.scope }); }
+  const masked = entryRow({ id: 7, amount: -20, details_hidden: true, title: '', merchant: null });
+  assert.equal(countedEntries([masked], { merchant: '__private__' }).length, 1);
 });

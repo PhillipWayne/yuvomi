@@ -38,7 +38,7 @@
 import type { Database, RowReader } from '../authorize/index.ts';
 import { budgetDetailsVisibleWhere, resolveBudgetMode } from '../authorize/index.ts';
 import type { SearchActor, SearchRow, TableSearchQuery } from './search-text.ts';
-import { SEARCH_LIMIT, firstMatches, pick } from './search-text.ts';
+import { SEARCH_LIMIT, firstMatches, pick, withExcerpt } from './search-text.ts';
 import type { OverviewContext, SliceGuard } from './tasks-slices.ts';
 import * as splitExpenses from './split-expenses.js';
 
@@ -264,23 +264,26 @@ export function splitBalanceOverviewSlice(
  * `budget`). No FTS index: the rows come in the SQL order and the first
  * SEARCH_LIMIT that match stay. The row rule comes from authorize
  * (budgetDetailsVisibleWhere, bound to `actor.userId` as `@userId` in personal
- * mode, as before). The SQL is the search's, word for word.
+ * mode, as before). Searched are the title and, since the bank import, the
+ * merchant and the remittance of an entry (B13); a hit outside the title
+ * carries `excerpt` from them, like the other buckets.
  */
 export function budgetSearchSlice(db: Database, actor: SearchActor, query: TableSearchQuery): SearchRow[] {
   const { matches } = query;
   const userId = actor.userId;
   const limit = SEARCH_LIMIT;
-  // Budget: gesucht wird im TITEL, also nur dort, wo der Betrachter den Titel
-  // sieht - budgetDetailsVisibleWhere, nicht budgetVisibilityWhere. Eine
-  // 'shared_amount'-Zeile eines anderen zeigt ihm Datum und Betrag, aber nicht
-  // den Zweck (#659); fand die Suche sie ueber den Zweck, verriete schon der
-  // Treffer, was die Stufe verschweigt. Neueste zuerst.
+  // Budget: gesucht wird im TITEL, im HAENDLER und im VERWENDUNGSZWECK, also
+  // nur dort, wo der Betrachter sie sieht - budgetDetailsVisibleWhere, nicht
+  // budgetVisibilityWhere. Eine 'shared_amount'-Zeile eines anderen zeigt ihm
+  // Datum und Betrag, aber nicht den Zweck (#659, FA-007); fand die Suche sie
+  // ueber den Zweck, verriete schon der Treffer, was die Stufe verschweigt.
+  // Neueste zuerst.
   const mode = resolveBudgetMode(db);
   return firstMatches(db.prepare(`
-      SELECT b.id, b.title, b.amount, b.date
+      SELECT b.id, b.title, b.amount, b.date, b.merchant, b.remittance
       FROM budget_entries b
       WHERE ${budgetDetailsVisibleWhere('b', '@userId', { mode })}
       ORDER BY b.date DESC, b.id DESC
-    `).all(mode === 'personal' ? { userId } : {}) as SearchRow[], matches, (b) => [b.title], limit)
-    .map((b) => pick(b, ['id', 'title', 'amount', 'date']));
+    `).all(mode === 'personal' ? { userId } : {}) as SearchRow[], matches, (b) => [b.title, b.merchant, b.remittance], limit)
+    .map((b) => withExcerpt(pick(b, ['id', 'title', 'amount', 'date']), query.text, [b.merchant, b.remittance]));
 }

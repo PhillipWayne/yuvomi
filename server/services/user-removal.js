@@ -3,7 +3,8 @@
  * Zweck: Die eine Entscheidung hinter `DELETE /api/v1/auth/users/:id`. Wer
  *        Spuren in geteilten Daten hinterlassen hat, wird deaktiviert; nur wer
  *        nichts Geteiltes hinterlaesst, wird wirklich geloescht.
- * Abhaengigkeiten: birthdays (die Artefakte eines Mitglieds-Geburtstags)
+ * Abhaengigkeiten: birthdays (die Artefakte eines Mitglieds-Geburtstags),
+ *        bank/connections.ts (Bankverbindungen der Person, B6)
  *
  * WARUM NICHT EINFACH `DELETE FROM users`. Bis hierher entschieden die
  * Fremdschluessel, was mit allem geschieht, was ein Konto angefasst hat, und
@@ -46,6 +47,16 @@
  * Konto oder als Wandtablett. Deshalb enden beim Deaktivieren auch die Tokens
  * mit `created_by`, die offenen Einladungen und die offenen Kopplungscodes des
  * Kontos.
+ *
+ * BANKVERBINDUNGEN ENDEN IN BEIDEN AUSGAENGEN (Pflichtenheft NFA-016). Eine
+ * Freigabe bei der Bank gilt nur fuer die Person, die sie erteilt hat, und nur
+ * sie kann abrufen, erneuern oder trennen. Nach dem Entfernen koennte das
+ * niemand mehr - die Freigabe liefe beim Dienst still weiter. Deshalb loescht
+ * die Transaktion die Verbindungen der Person (beim Loeschen auch per CASCADE)
+ * und widerruft ihre Sessions DANACH beim Dienst, best effort und ohne darauf
+ * zu warten: ein Netzaufruf hat in der synchronen Transaktion keinen Platz, und
+ * ein Fehler des Dienstes haelt das Entfernen nicht auf. Buchungen und das
+ * Register der Umsaetze bleiben, wie bei jedem Trennen.
  */
 import { dropDefaultAssignee } from './default-assignees.js';
 import { deleteBirthdayArtifacts } from './birthdays.js';
@@ -54,6 +65,7 @@ import { endPairingCodesIssuedBy } from './display-accounts.js';
 import { endDevicePairingCodes } from './device-pairing.js';
 import { sqlInList } from '../utils/sql-in-list.ts';
 import { withTx } from '../db/tx.ts';
+import { revokeSessionsLater, takeUserConnections } from './bank/connections.ts';
 
 /**
  * Spalten, die auf `users(id)` zeigen und trotzdem keine Spur in geteilten
@@ -147,6 +159,11 @@ export const PRIVATE_USER_COLUMNS = new Set([
   'reward_money_accounts.user_id',
   'note_categories.owner_user_id',
   'expense_group_members.user_id',
+  // Bankverbindungen und laufende Verbinde-Vorgaenge gehoeren der Person, die
+  // die Freigabe erteilt hat; nur sie verwaltet sie (NFA-012). Die Buchungen
+  // daraus sind die Spur und bleiben es (`budget_entries`).
+  'budget_bank_connections.owner_id',
+  'budget_bank_link_flows.user_id',
 ]);
 
 /** Die sechs Abo-Adressen, unter denen ein Konto ohne Anmeldung gelesen wird. */
@@ -432,16 +449,24 @@ function hardDelete(database, userId) {
  * @throws {RemovalRefused}
  */
 export function removeUser(database, userId, { refuse } = {}) {
-  return withTx(database, () => {
+  /** @type {string[]} */
+  let bankSessions = [];
+  /** @type {{ outcome: 'deactivated'|'deleted'|'not_found', traces: { table: string, column: string, rows: number }[] }} */
+  const result = withTx(database, () => {
     if (!database.prepare('SELECT 1 FROM users WHERE id = ?').get(userId)) {
-      return { outcome: 'not_found', traces: [] };
+      return { outcome: /** @type {const} */ ('not_found'), traces: [] };
     }
     const traces = userTraces(database, userId);
-    const outcome = traces.length ? 'deactivated' : 'deleted';
+    const outcome = /** @type {'deactivated'|'deleted'} */ (traces.length ? 'deactivated' : 'deleted');
     const refusal = refuse?.(outcome);
     if (refusal) throw refusal;
+    bankSessions = takeUserConnections(database, userId);
     if (outcome === 'deactivated') deactivate(database, userId);
     else hardDelete(database, userId);
     return { outcome, traces };
   });
+  // Nach dem Commit, ohne Warten, als Job, auf den ein Restore wartet; der
+  // Widerruf lehnt nie ab.
+  if (bankSessions.length) void revokeSessionsLater(bankSessions);
+  return result;
 }

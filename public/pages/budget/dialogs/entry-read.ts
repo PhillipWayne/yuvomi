@@ -5,14 +5,61 @@
 import { attachmentLinksNode } from '/components/document-attach.ts';
 import { openDetailView, closeDetailView, withPrimaryEdit } from '/components/detail-view.ts';
 import { t } from '/i18n.js';
+import { api } from '/api.js';
+import { confirmModal } from '/components/modal.js';
+import { refocusAfterRender } from '/components/dialog-focus.ts';
+import { errorSentence } from '/utils/friendly-error.ts';
+import { showToast } from '/utils/toast-show.ts';
 import { dateText } from '/utils/date-format.ts';
 import { intervalUnitLabel } from '/rrule-ui.ts';
-import { state } from '../state.ts';
+import { state, budgetHooks } from '../state.ts';
+import { reloadMonth, loadAccounts } from '../data.ts';
 import { categoryLabel, subcategoryLabel } from '../categories.ts';
 import { accountName } from '../accounts.ts';
 import { amountByRole } from '../format.ts';
 import { openBudgetModal } from './entry-form.ts';
+import { openBankRules, ruleDraftFromEntry } from './bank-rules.ts';
 import type { BudgetEntry } from '../types.ts';
+
+/** Woher die Buchung stammt: leer bei selbst erfasster, sonst Bank, mit Abgleich. */
+function bankOriginText(entry: BudgetEntry): string {
+  if (entry.bank_matched) return t('budget.bank.matchedBadge');
+  return entry.origin === 'bank' ? t('budget.bank.originBadge') : '';
+}
+
+/** Die Absagen des Servers zu „Abgleich aufheben"; sonst der allgemeine Satz. */
+const UNMATCH_ERRORS = new Map([
+  ['bank_entry_not_editable', 'budget.bank.unmatchNotEditable'],
+  ['bank_entry_not_matched', 'budget.bank.unmatchNotMatched'],
+  ['bank_unmatch_stale', 'budget.bank.unmatchStale'],
+]);
+
+/**
+ * „Abgleich aufheben" (FA-017): erst die Rueckfrage, dann der Server. Die
+ * Buchung bekommt ihren Zustand vor dem Abgleich zurueck, der Bankumsatz wird
+ * eine eigene Buchung - die Rueckfrage sagt beides, damit niemand ueberrascht
+ * wird, wenn danach eine Zeile mehr dasteht.
+ * @returns {Promise<boolean>} true, wenn aufgehoben wurde
+ */
+export async function unmatchEntryWithConfirm(entry: BudgetEntry): Promise<boolean> {
+  const ok = await confirmModal(t('budget.bank.unmatchTitle'), {
+    detail: t('budget.bank.unmatchDetail'), danger: true, confirmLabel: t('budget.bank.unmatch'),
+  });
+  if (!ok) return false;
+  try {
+    await api.post(`/budget/bank/entries/${entry.id}/unmatch`, {});
+  } catch (err) {
+    const reason = (err as { data?: { reason?: string } } | null)?.data?.reason;
+    const key = reason ? UNMATCH_ERRORS.get(reason) : undefined;
+    showToast(key ? t(key) : errorSentence(err, 'budget.bank.unmatchFailed'), 'danger');
+    return false;
+  }
+  showToast(t('budget.bank.unmatched'), 'success');
+  await Promise.all([reloadMonth(), loadAccounts()]);
+  budgetHooks.renderBody!();
+  refocusAfterRender();
+  return true;
+}
 
 /**
  * Die Zeilen der Leseansicht einer Buchung (#1265 P7) - alles, was der
@@ -44,6 +91,15 @@ export function entryReadSections(entry: BudgetEntry) {
     { icon: 'tag', label: t('budget.categoryLabel'), value: entry.category ? categoryLabel(entry.category) : '' },
     { icon: 'tags', label: t('budget.subcategoryLabel'), value: entry.subcategory ? subcategoryLabel(entry.subcategory) : '' },
     { icon: 'wallet', label: t('budget.accountLabel'), value: accountName(entry.account_id) },
+    // Bank (B14, FA-007, FA-017): Haendler und Verwendungszweck des Umsatzes - bei einer
+    // fremden Nur-Betrag-Buchung liefert der Server beides nicht, die Zeilen entfallen.
+    { icon: 'store', label: t('budget.bank.merchantLabel'), value: entry.details_hidden ? '' : (entry.merchant ?? '') },
+    { icon: 'text', label: t('budget.bank.remittanceLabel'), value: entry.details_hidden ? '' : (entry.remittance ?? ''), multiline: true },
+    {
+      icon: entry.bank_matched ? 'link-2' : 'landmark',
+      label: t('budget.bank.originLabel'),
+      value: bankOriginText(entry),
+    },
     {
       icon: entry.visibility === 'private' ? 'lock' : 'eye',
       label: t('budget.visibilityLabel'),
@@ -78,11 +134,35 @@ export function openEntryReadView(entry: BudgetEntry, { editable = false }: { ed
       openBudgetModal({ mode: 'edit', entry } as any);
     },
   }) : [];
+  // „Abgleich aufheben" nur, wer die Buchung bearbeiten darf (der Server prueft es ebenso).
+  const unmatch = editable && entry.bank_matched && !entry.details_hidden ? [{
+    id: 'budget-read-unmatch',
+    label: t('budget.bank.unmatch'),
+    icon: 'unlink',
+    variant: 'secondary',
+    more: true,
+    onClick: async ({ close }: { close?: typeof closeDetailView } = {}) => {
+      if (await unmatchEntryWithConfirm(entry)) await (close ?? closeDetailView)({ force: true });
+    },
+  }] : [];
+  // „Regel aus dieser Buchung anlegen“ (FA-012): Haendler und Kategorie der
+  // Bankbuchung vorbelegt; wer die Buchung nicht bearbeiten darf, legt auch keine Regel an.
+  const rule = editable && entry.origin === 'bank' && !entry.details_hidden && entry.merchant ? [{
+    id: 'budget-read-rule',
+    label: t('budget.bank.rulesFromEntry'),
+    icon: 'list-filter',
+    variant: 'secondary',
+    more: true,
+    onClick: async ({ close }: { close?: typeof closeDetailView } = {}) => {
+      await (close ?? closeDetailView)({ force: true });
+      openBankRules({ draft: ruleDraftFromEntry(entry) });
+    },
+  }] : [];
   return openDetailView({
     title: entry.details_hidden ? t('budget.maskedEntryTitle') : entry.title,
     key: `budget-entry:${entry.id}`,
     size: 'sm',
     sections: entryReadSections(entry),
-    actions,
+    actions: [...rule, ...unmatch, ...actions],
   });
 }

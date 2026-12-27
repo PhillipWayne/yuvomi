@@ -8,7 +8,7 @@ import { normalizeBudgetVisibility } from '../../authorize/index.ts';
 import { todayKey } from '../../utils/timezone.js';
 import { createTransfer, transferPair, mirrorTransfer, transferIncomeCategory, TRANSFER_SAVING_CATEGORY, TRANSFER_SAVING_SUBCATEGORY } from '../../services/budget-transfers.js';
 import { budgetFilter, mayEdit, getBudgetMode, defaultCategory, validExpenseCategoryKeys, validateSubcategory, validateAccountRef, transferCurrenciesMatch, isArchivedBudgetAccount, transferAmountFitsCurrency, budgetAccountCurrency,
-  RECURRENCE_INTERVAL_KEYS, MAX_INTERVAL_COUNT, freezeSeriesPast, materializeSeriesStart } from './helpers.js';
+  RECURRENCE_INTERVAL_KEYS, MAX_INTERVAL_COUNT, freezeSeriesPast, materializeSeriesStart, presentEntry } from './helpers.js';
 import { gridStartAfterConfirmed, moveSeriesGrid, confirmationTime, keepDueDay, recordCoverage } from './confirmed-entries.js';
 
 const router = express.Router();
@@ -42,8 +42,8 @@ function transferSeries(entry) {
 function response(entry) {
   const partner = transferPair(db.get(), entry);
   const current = transferSeries(entry);
-  return { ...entry, from_account_id: entry.account_id, to_account_id: partner.account_id,
-    ...(current ? { series: { ...current.base, from_account_id: current.base.account_id, to_account_id: current.other.account_id } } : {}) };
+  return { ...presentEntry(entry), from_account_id: entry.account_id, to_account_id: partner.account_id,
+    ...(current ? { series: { ...presentEntry(current.base), from_account_id: current.base.account_id, to_account_id: current.other.account_id } } : {}) };
 }
 function values(req, base = null, currentPartner = null) {
   const body = req.body;

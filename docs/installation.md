@@ -1277,6 +1277,23 @@ Logo discovery fetches only public HTTPS sites, rejects private/link-local targe
 page scripts, and stores only a size-limited image. Service-name logo searches derive likely public
 domains and inspect those sites directly; they do not scrape search-engine image results.
 
+### Bank connection: Sparkasse via Enable Banking (Optional)
+
+The budget can take over the transactions of Sparkasse accounts through [Enable Banking](https://enablebanking.com), a licensed service that is free for private use as far as its terms stand today. Nothing is needed for it unless a household sets it up; without an access stored under **Bankverbindung** in the household settings (administrators only), Yuvomi does not contact the service at all. The service is reached only when an administrator stores the access, a member connects, fetches, renews or disconnects an account. The step-by-step guide for households is [bankverbindung.md](bankverbindung.md).
+
+| Variable | Description | Default | Required |
+|----------|-------------|---------|----------|
+| `ENABLEBANKING_API_URL` | Address of the bank data service. Only change it for a test stand-in. It must be `https://` (plain `http://` only on a loopback address), without credentials, query or fragment. | `https://api.enablebanking.com` | No |
+| `BANK_SECRETS_KEY` | 32-byte key, as 64 hex characters or base64, that seals the stored access and the consent references in the database (AES-256-GCM). Generated on the first start when unset, in `.secrets/BANK_SECRETS_KEY` next to the database. | generated | No |
+| `BANK_SECRETS_KEY_FILE` | Path to a file that holds the key (see [Secrets from Files](#secrets-from-files-optional)). Set either this or `BANK_SECRETS_KEY`, not both. | - | No |
+| `BASE_URL` | Public address under which household members open Yuvomi. The service sends the browser back to `<BASE_URL>/api/v1/budget/bank/callback`. | - | Yes, for the bank connection |
+
+**Outgoing HTTPS.** The server must be able to open an HTTPS connection to `api.enablebanking.com` on port 443, with certificate checking; Yuvomi does not allow it to be switched off. Nothing has to be reachable from the internet: after the bank's confirmation only the browser of the member returns to Yuvomi. If the server reaches the internet only through a proxy or a firewall rule, allow this host. Without the connection, connecting and fetching show "service not reachable" and nothing else changes.
+
+**Return address.** Enable Banking accepts only the addresses registered in the household's application there. Set `BASE_URL` to the address the members use, for example `https://yuvomi.example.com`, and register exactly `<BASE_URL>/api/v1/budget/bank/callback`. The household settings show the address and say whether the service lists it. If the service requires HTTPS for the return address, the installation needs an HTTPS address for Yuvomi; the reverse proxy in [HTTPS / Reverse Proxy](#https--reverse-proxy-nginx) provides it. The address must be reachable by the browser of the member who connects an account, for example from a phone on the home network. Without `BASE_URL`, Yuvomi builds the address from the address the administrator opens the settings with, so set it.
+
+**Keys and backups.** Bank data is stored in the database, so it is part of every backup. The key `BANK_SECRETS_KEY` is not: a backup alone cannot open the stored access or consents. Keep a copy of the key, as you would for `DB_ENCRYPTION_KEY`. If the key is lost, or a backup is restored on another machine without its `.secrets` folder, the administrator enters the access again and each connection has to be renewed under **Bankverbindung**. The booked transactions, rules and limits are not affected.
+
 ### Automated Backups (Optional)
 
 Built-in cron-based database backup (default: 2 AM daily, keep last 7 copies). Status and manual trigger available in **Settings → Household → Backup and restore**.

@@ -9,6 +9,7 @@ import type { Markup } from '/utils/lit-draw.ts';
 import { LEDGER_SORTS, DEFAULT_LEDGER_SORT, normalizeLedgerSort } from '/utils/ledger-order.ts';
 import { LEDGER_SORT_KEY } from '../constants.ts';
 import { state } from '../state.ts';
+import { originLabel, UNASSIGNED_CATEGORY, NO_MERCHANT } from '../categories.ts';
 import { readOnly } from '../read-only.ts';
 import { namedAttr } from '../attrs.ts';
 
@@ -78,7 +79,7 @@ export function menuRadio({ on, attr, value, label }: {
  */
 function ledgerViewMenu(): Markup[] {
   const sort = ledgerSort();
-  const groups = [html`
+  const groups: Markup[] = [html`
       <div class="popover-menu__group" role="group" aria-labelledby="budget-ledger-sort-label">
         <div class="popover-menu__label" id="budget-ledger-sort-label">${t('budget.ledgerSortLabel')}</div>
         ${LEDGER_SORTS.map((id) => menuRadio({ on: sort === id, attr: 'data-ledger-sort', value: id, label: t(LEDGER_SORT_LABELS[id]) }))}
@@ -91,6 +92,51 @@ function ledgerViewMenu(): Markup[] {
         ${menuRadio({ on: state.accountFilterId == null, attr: 'data-ledger-account', value: '', label: t('budget.ledgerAccountsAll') })}
         ${accounts.map((a) => menuRadio({ on: state.accountFilterId === a.id, attr: 'data-ledger-account', value: a.id, label: a.name }))}
       </div>`);
+  }
+  groups.push(...bankFilterMenu());
+  return groups;
+}
+
+/**
+ * Herkunft, Haendler und "Nicht zugeordnet" (B14, FA-013, FA-018): drei Filter
+ * der Liste, im selben Menue und im selben Stil wie Sortierung und Konto. Sie
+ * erscheinen erst, wenn der Monat etwas Bankiges zeigt - ein Haushalt ohne
+ * Bank sieht das Menue unveraendert. Der Haendler der Liste ist der der
+ * Auswertung: fremde Nur-Betrag-Buchungen tragen keinen (entryMerchant).
+ */
+function bankFilterMenu(): Markup[] {
+  const entries = state.entries ?? [];
+  const bankRows = entries.some((e) => e.origin === 'bank' || e.merchant) || state.originFilter != null || state.merchantFilter != null;
+  const unassigned = entries.some((e) => e.category === UNASSIGNED_CATEGORY) || state.categoryFilter === UNASSIGNED_CATEGORY;
+  if (!bankRows && !unassigned) return [];
+  const groups: Markup[] = [];
+  if (bankRows) {
+    groups.push(html`
+      <div class="popover-menu__group" role="group" aria-labelledby="budget-ledger-origin-label">
+        <div class="popover-menu__label" id="budget-ledger-origin-label">${t('budget.bank.originLabel')}</div>
+        ${menuRadio({ on: state.originFilter == null, attr: 'data-ledger-origin', value: '', label: t('budget.bank.originAll') })}
+        ${(['manual', 'bank'] as const).map((o) => menuRadio({ on: state.originFilter === o, attr: 'data-ledger-origin', value: o, label: originLabel(o) }))}
+      </div>`);
+    const merchants = [...new Set(entries.filter((e) => !e.details_hidden && e.merchant).map((e) => String(e.merchant)))]
+      .sort((a, b) => a.localeCompare(b));
+    if (state.merchantFilter && state.merchantFilter !== NO_MERCHANT && !merchants.includes(state.merchantFilter)) merchants.push(state.merchantFilter);
+    if (merchants.length) {
+      groups.push(html`
+      <div class="popover-menu__group" role="group" aria-labelledby="budget-ledger-merchant-label">
+        <div class="popover-menu__label" id="budget-ledger-merchant-label">${t('budget.bank.merchantLabel')}</div>
+        ${menuRadio({ on: state.merchantFilter == null, attr: 'data-ledger-merchant', value: '', label: t('budget.bank.merchantAll') })}
+        ${merchants.map((m) => menuRadio({ on: state.merchantFilter === m, attr: 'data-ledger-merchant', value: m, label: m }))}
+      </div>`);
+    }
+  }
+  if (unassigned) {
+    const on = state.categoryFilter === UNASSIGNED_CATEGORY;
+    groups.push(html`
+      <button type="button" role="menuitemcheckbox" aria-checked="${on ? 'true' : 'false'}"
+              class="popover-menu__item" data-ledger-unassigned>
+        <i data-lucide="check" class="icon-md popover-menu__item-check${on ? '' : ' popover-menu__item-check--hidden'}" aria-hidden="true"></i>
+        <span>${t('budget.bank.unassigned')}</span>
+      </button>`);
   }
   return groups;
 }

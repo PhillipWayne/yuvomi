@@ -19,6 +19,7 @@ import { notesPaths } from './notes.js';
 import { contactsPaths } from './contacts.js';
 import { birthdaysPaths } from './birthdays.js';
 import { budgetPaths } from './budget.js';
+import { budgetBankPaths } from './budget-bank.js';
 import { documentsPaths } from './documents.js';
 import { weatherPaths } from './weather.js';
 import { preferencesPaths } from './preferences.js';
@@ -60,6 +61,7 @@ export function buildPaths() {
     ...contactsPaths(),
     ...birthdaysPaths(),
     ...budgetPaths(),
+    ...budgetBankPaths(),
     ...documentsPaths(),
     ...weatherPaths(),
     ...preferencesPaths(),

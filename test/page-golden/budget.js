@@ -113,6 +113,30 @@ const STATEMENT_SUMMARY = {
   },
 };
 
+/**
+ * March with bank rows (B14): one taken over from the bank, one matched with a bank
+ * transaction, one the rules left without a category, and another owner's row that
+ * shares only its amount (masked, no merchant, no remittance). Stubbed like the
+ * statement: the seed holds no bank rows, and a seeded one would change the overview.
+ */
+const BANK_MONTH = {
+  data: [
+    entry({
+      id: 940, title: 'golden.bank.groceries', amount: -42.5, category: 'food', date: '2026-03-12', visibility: 'shared',
+      origin: 'bank', merchant: 'golden.merchant.market', remittance: 'golden.remittance.card',
+    }),
+    entry({
+      id: 941, title: 'golden.bank.insurance', amount: -89, category: 'financial_other', date: '2026-03-10', visibility: 'shared',
+      origin: 'manual', bank_matched: true, merchant: 'golden.merchant.insurer', remittance: 'golden.remittance.premium',
+    }),
+    entry({ id: 942, title: 'golden.bank.unassigned', amount: -17.9, category: '__unassigned__', date: '2026-03-08', visibility: 'shared', origin: 'bank', merchant: 'golden.merchant.kiosk' }),
+    entry({
+      id: 943, title: '', amount: -23, category: '__private__', date: '2026-03-06', visibility: 'shared_amount', owner_id: 2, created_by: 2,
+      origin: 'bank', merchant: null, remittance: null, details_hidden: true,
+    }),
+  ],
+};
+
 /** @type {[string, string, unknown, number]} */
 const ACCOUNTS_STUB = ['GET', '/api/v1/budget/accounts', ACCOUNTS, 200];
 
@@ -166,6 +190,13 @@ export const spec = {
       stubs: [ACCOUNTS_STUB, ['GET', '/api/v1/budget', STATEMENT, 200], ['GET', '/api/v1/budget/summary', STATEMENT_SUMMARY, 200]],
       actions: ['.budget-account__main[data-drill="1"]', '#budget-account-read-statement', PAGE_TITLE],
     },
+    // March with bank rows: the marks "taken over from the bank" and "matched with a bank
+    // transaction", the row without a category, the other owner's amount-only row.
+    'admin-bank-month': { role: 'admin', stubs: [['GET', '/api/v1/budget', BANK_MONTH, 200]] },
+    // The matched row's read view: merchant, remittance, origin and "Undo match".
+    'admin-bank-entry': { role: 'admin', stubs: [['GET', '/api/v1/budget', BANK_MONTH, 200]], actions: ['.budget-entry[data-id="941"]'] },
+    // The statistics by merchant: the switch, the sum and the count, the collective rows.
+    'admin-reports-merchants': { role: 'admin', path: '/budget?tab=reports', actions: ['[data-stats-by="merchant"]'] },
     'admin-plan': { role: 'admin', path: '/budget?tab=plan' },
     'admin-loans': { role: 'admin', path: '/budget?tab=loans' },
     // The borrowed loan's report: payments made, the due day, what is left.

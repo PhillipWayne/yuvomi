@@ -8,15 +8,22 @@ import { validateRequest } from '../../api/validate-request.ts';
 import * as db from '../../db.js';
 import { bookedOnly, computeStatsRange, cents, budgetFilter, budgetCategoryExpr, todayLocalDateKey, STATS_RANGES, DATE_RE } from './helpers.js';
 import { BUDGET_SAVINGS_KEY } from './plans.js';
+import { budgetMerchantExpr } from './visibility.js';
 
 const router = express.Router();
 
 /**
  * Aggregiert Budget-Daten für den Statistik-Tab.
- * @param {object} database  better-sqlite3/node:sqlite-Instanz mit .prepare()
+ * @param {any} database  better-sqlite3/node:sqlite-Instanz mit .prepare()
  */
 export function computeStats(database, { range, anchor }, filter = { clause: '', params: [] },
-                             categoryExpr = { expr: 'category', params: [] }) {
+                             categoryExpr = { expr: 'category', params: [] },
+                             merchantExpr = null) {
+  // Ohne Ausdruck (direkter Aufruf, ältere Testschemata ohne Spalte) gilt der
+  // Händler der Buchung selbst, oder keiner, wenn es die Spalte nicht gibt.
+  const m = merchantExpr || (database.prepare('PRAGMA table_info(budget_entries)').all().some((/** @type {{name: string}} */ col) => col.name === 'merchant')
+    ? { expr: "CASE WHEN COALESCE(merchant, '') = '' THEN '__none__' ELSE merchant END", params: [] }
+    : { expr: "'__none__'", params: [] });
   const r = computeStatsRange(range, anchor);
   const f = filter && filter.clause ? filter : { clause: '', params: [] };
   const c = categoryExpr && categoryExpr.expr ? categoryExpr : { expr: 'category', params: [] };
@@ -44,12 +51,24 @@ export function computeStats(database, { range, anchor }, filter = { clause: '',
     SELECT ${c.expr} AS category,
            COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0) AS income,
            COALESCE(SUM(CASE WHEN amount < 0 THEN amount ELSE 0 END), 0) AS expenses,
-           COALESCE(SUM(amount), 0) AS total
+           COALESCE(SUM(amount), 0) AS total,
+           COUNT(*) AS count
     FROM budget_entries WHERE date BETWEEN ? AND ?${f.clause}${bookedOnly()} AND transfer_entry_id IS NULL
     -- GROUP BY 1, nicht GROUP BY category: bei gleichnamigem Output-Alias
     -- gewinnt in SQLite die ECHTE Spalte, und der Sammel-Bucket bliebe leer.
     GROUP BY 1 ORDER BY ABS(SUM(amount)) DESC
   `).all(...c.params, r.from, r.to, ...f.params);
+
+  // Händler (FA-007, FA-018): nur Ausgaben, eine Abfrage. Fremde private
+  // Beträge laufen unter __private__, Buchungen ohne Händler unter __none__;
+  // `expenses` ist wie überall negativ, die größte Summe steht vorn.
+  const byMerchant = database.prepare(`
+    SELECT ${m.expr} AS merchant,
+           COALESCE(SUM(amount), 0) AS expenses,
+           COUNT(*) AS count
+    FROM budget_entries WHERE date BETWEEN ? AND ?${f.clause}${bookedOnly()} AND transfer_entry_id IS NULL AND amount < 0
+    GROUP BY 1 ORDER BY SUM(amount) ASC, 1 ASC
+  `).all(...m.params, r.from, r.to, ...f.params);
 
   // Bucket-Schlüssel: bei 'day' das volle Datum, bei 'month' die ersten 7 Zeichen.
   const keyExpr = r.granularity === 'month' ? "substr(date, 1, 7)" : "date";
@@ -82,6 +101,7 @@ export function computeStats(database, { range, anchor }, filter = { clause: '',
     totals: { income: totalsRow.income, expenses: totalsRow.expenses, balance: totalsRow.balance },
     series,
     byCategory,
+    byMerchant,
     comparison: { income: prevRow.income, expenses: prevRow.expenses, balance: prevRow.balance },
     plans,
   };
@@ -102,7 +122,7 @@ export function statsHandler(req, res) {
 
   res.json({
     data: computeStats(db.get(), { range, anchor },
-      budgetFilter(req, 'budget_entries'), budgetCategoryExpr(req, 'budget_entries')),
+      budgetFilter(req, 'budget_entries'), budgetCategoryExpr(req, 'budget_entries'), budgetMerchantExpr(req, 'budget_entries')),
   });
 }
 

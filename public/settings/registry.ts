@@ -458,6 +458,19 @@ export const SETTINGS_SECTIONS = freezeEntries<SettingsSection>([
     loader: () => import('/settings/pages/admin-immich.ts'),
   },
   {
+    // The household's access to the bank data service; the credentials never come back to the browser (B14).
+    id: 'admin-bank',
+    sheetId: 'admin-integrations',
+    scope: 'household',
+    labelKey: 'settings.bank.title',
+    descriptionKey: 'settings.bank.description',
+    options: [
+      'settings.bank.applicationId',
+    ],
+    adminOnly: true,
+    loader: () => import('/settings/pages/admin-bank.ts'),
+  },
+  {
     // The household's default location for the weather - a household-wide source; its per-member
     // counterpart is `personal-weather` in the account.
     id: 'admin-weather',
